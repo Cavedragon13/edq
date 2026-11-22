@@ -132,7 +132,7 @@
       "path": null,
       "icon": "&#129412;",
       "launch_command": "cd /srv/containers/edq && bash scripts/start_zimage.sh",
-      "project_path": null,
+      "project_path": "/srv/containers/edq/projects/VideoX-Fun",
       "features": [
         "Image Gen",
         "CFG",
@@ -788,7 +788,7 @@
       "path": "/",
       "icon": "&#127911;",
       "launch_command": "cd /srv/containers/edq && bash scripts/start_audio_tools_native.sh",
-      "project_path": null,
+      "project_path": "/srv/containers/edq/projects/AudioMass",
       "features": [
         "Stem Separation",
         "Dereverberation",
@@ -1028,6 +1028,7 @@
       "path": "/",
       "icon": "&#127916;",
       "launch_command": "cd /srv/containers/edq && bash scripts/start_agentic_video.sh",
+      "project_path": "/srv/containers/edq/projects/agentic-video-editor",
       "stop_command": "pkill -f 'agentic_video_gradio.py' || true",
       "output_dir": "/home/edq/ai_generated/agentic_video",
       "features": [
