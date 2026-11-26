@@ -124,9 +124,11 @@ def main():
     services = api("/api/status")["services"]
     preexisting = [s["id"] for s in services if s["running"]]
     evicted, unloaded, note = [], [], ""
+    busy_at_entry = False
 
     if not dry_run:
         busy, average = gpu_busy()
+        busy_at_entry = busy
         if busy:
             note += (f"\nSupervisor: GPU busy at entry (avg {average:.0f}% over {IDLE_SAMPLE_S}s);"
                      " nothing was stopped, GPU tests deferred.")
@@ -184,7 +186,9 @@ def main():
             final_mib = gpu_used_mib()
             note += ("\nSupervisor: agent test services stopped."
                      f" GPU memory: after eviction {baseline} MiB, before restore {final_mib} MiB.")
-            if final_mib > baseline + 256:
+            if busy_at_entry:
+                note += " GPU was busy at entry (someone else working); skipping baseline check."
+            elif final_mib > baseline + 256:
                 rc = 1
                 note += " GPU memory did not return to baseline; inspect."
         except Exception as exc:
