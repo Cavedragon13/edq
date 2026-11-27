@@ -120,7 +120,7 @@ $("analyze").addEventListener("click", async () => {
 });
 
 async function generate(refinement = "") {
-  setStatus(refinement ? "Refining cover with GPT Image 2.5..." : "Generating cover with GPT Image 2.5...");
+  setStatus(refinement ? "Refining cover with GPT Image 2.6..." : "Generating cover with GPT Image 2.6...");
   const data = await postJson("/api/generate", {
     prompt: $("prompt").value,
     refinement,

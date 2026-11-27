@@ -33,7 +33,7 @@ ANALYSIS_MODELS = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.2", "gpt-5", "gpt-4.1-
 
 def status_payload():
     payload = provider_models.status_payload("CoverSynth OpenAI", providers=["openai"], default_provider="openai")
-    payload["defaults"]["image_model"] = provider_models.resolve_model("openai", "image_generation", preferred="gpt-image-2.5-flare")["model"]
+    payload["defaults"]["image_model"] = provider_models.resolve_model("openai", "image_generation", preferred="gpt-image-2.6-flare")["model"]
     return payload
 
 
@@ -177,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
 
 Return compact JSON with keys: title, summary, dominant_moods, sentiment, genres, visual_motifs, color_palette, avoid, cover_prompt, track_notes.
 
-The cover_prompt must describe a square Apple Music style playlist cover, no text/logos, suitable for GPT Image 2.5.
+The cover_prompt must describe a square Apple Music style playlist cover, no text/logos, suitable for GPT Image 2.6.
 
 Playlist:
 {playlist[:24000]}"""
@@ -195,7 +195,7 @@ Playlist:
             prompt = f"{prompt}\n\nRefinement request: {refinement}\nKeep the same playlist-cover concept unless the refinement says otherwise."
         if not prompt:
             return self._json(400, {"error": "Image prompt is required"})
-        image_model = data.get("model") if data.get("model") in image_models() else provider_models.resolve_model("openai", "image_generation", preferred="gpt-image-2.5-flare").get("model")
+        image_model = data.get("model") if data.get("model") in image_models() else provider_models.resolve_model("openai", "image_generation", preferred="gpt-image-2.6-flare").get("model")
         result = client.images.generate(
             model=image_model,
             prompt=prompt,
