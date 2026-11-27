@@ -313,7 +313,7 @@ class DragonArtHandler(http.server.BaseHTTPRequestHandler):
         """Return server config including Maps API key."""
         result = provider_models.status_payload('DragonArt Studio', providers=['openai', 'google'], default_provider='openai')
         result['configured'] = {'google': bool(os.getenv('GOOGLE_API_KEY')), 'openai': bool(os.getenv('OPENAI_API_KEY'))}
-        result['defaults']['image_model'] = provider_models.resolve_model('openai', 'image_edit', preferred='gpt-image-2.5-flare')['model']
+        result['defaults']['image_model'] = provider_models.resolve_model('openai', 'image_edit', preferred='gpt-image-2.6-flare')['model']
         response = json.dumps(result).encode('utf-8')
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
@@ -498,7 +498,7 @@ class DragonArtHandler(http.server.BaseHTTPRequestHandler):
                 max_retries=0,
             )
 
-            image_model = data.get('model') if data.get('model') in provider_models.models_for('openai', 'image') else provider_models.resolve_model('openai', 'image_edit', preferred='gpt-image-2.5-flare').get('model')
+            image_model = data.get('model') if data.get('model') in provider_models.models_for('openai', 'image') else provider_models.resolve_model('openai', 'image_edit', preferred='gpt-image-2.6-flare').get('model')
             fallback = False
             try:
                 result = client.images.edit(

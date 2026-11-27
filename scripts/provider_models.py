@@ -122,7 +122,7 @@ def _openai_discover() -> dict[str, Any]:
         from openai import OpenAI
         ids = sorted(model.id for model in OpenAI(api_key=os.getenv('OPENAI_API_KEY')).models.list().data)
         text = [m for m in ids if re.match(r'^gpt-(?:(?:6|5\.6)-(?:luna|terra|sol|astra)|5(?:\.\d+)?(?:-(?:mini|nano|pro))?|4\.1(?:-(?:mini|nano))?)$', m)]
-        image = [m for m in ids if re.match(r'^gpt-image-(?:2\.5-(?:sunburst|flare)|2|1\.5|1(?:-mini)?)$', m)]
+        image = [m for m in ids if re.match(r'^gpt-image-(?:2\.[56]-(?:sunburst|flare)|2|1\.5|1(?:-mini)?)$', m)]
         models = {
             'text': _ordered_subset(text, PREFERRED['openai']['text']),
             'image': _ordered_subset(image, PREFERRED['openai']['image']),
