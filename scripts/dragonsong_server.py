@@ -25,12 +25,12 @@ WebSocket protocol (server → browser):
 import asyncio
 import json
 import os
-import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -54,7 +54,7 @@ MEDIA_DIR = Path("/srv/containers/edq/media")
 OUTPUT_DIR = Path("/home/edq/ai_generated/dragonsong")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]")
+MAX_SAVE_BYTES = 200 * 1024 * 1024  # 200MB cap; a few hours of 48kHz stereo PCM
 
 
 @app.get("/")
@@ -64,10 +64,24 @@ async def serve_ui():
 
 @app.post("/api/save")
 async def save_recording(request: Request):
-    name = SAFE_NAME.sub("-", request.query_params.get("name", "dragonsong.wav"))
-    body = await request.body()
-    dest = OUTPUT_DIR / name
-    dest.write_bytes(body)
+    content_length = request.headers.get("content-length")
+    if content_length and int(content_length) > MAX_SAVE_BYTES:
+        raise HTTPException(status_code=413, detail="recording too large")
+
+    # Filename is server-generated, never taken from the client.
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    dest = OUTPUT_DIR / f"dragonsong-{ts}.wav"
+
+    written = 0
+    with open(dest, "wb") as f:
+        async for chunk in request.stream():
+            written += len(chunk)
+            if written > MAX_SAVE_BYTES:
+                f.close()
+                dest.unlink(missing_ok=True)
+                raise HTTPException(status_code=413, detail="recording too large")
+            f.write(chunk)
+
     return JSONResponse({"saved": str(dest)})
 
 

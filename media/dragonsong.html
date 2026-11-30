@@ -912,7 +912,7 @@ function saveWav() {
   a.click();
   URL.revokeObjectURL(url);
 
-  fetch(`/api/save?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob })
+  fetch('/api/save', { method: 'POST', body: blob })
     .catch((err) => console.error('Dragonsong: failed to save to server output dir', err));
 }
 
