@@ -25,12 +25,13 @@ WebSocket protocol (server → browser):
 import asyncio
 import json
 import os
+import re
 from pathlib import Path
 
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 load_dotenv('/srv/containers/edq/.env')
@@ -50,11 +51,24 @@ client = genai.Client(
 app = FastAPI(title="Dragonsong")
 
 MEDIA_DIR = Path("/srv/containers/edq/media")
+OUTPUT_DIR = Path("/home/edq/ai_generated/dragonsong")
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]")
 
 
 @app.get("/")
 async def serve_ui():
     return FileResponse(MEDIA_DIR / "dragonsong.html")
+
+
+@app.post("/api/save")
+async def save_recording(request: Request):
+    name = SAFE_NAME.sub("-", request.query_params.get("name", "dragonsong.wav"))
+    body = await request.body()
+    dest = OUTPUT_DIR / name
+    dest.write_bytes(body)
+    return JSONResponse({"saved": str(dest)})
 
 
 def build_config(cfg: dict) -> types.LiveMusicGenerationConfig:

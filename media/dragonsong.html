@@ -902,13 +902,18 @@ function saveWav() {
   new Uint8Array(wav, 44).set(merged);
 
   const blob = new Blob([wav], { type: 'audio/wav' });
+  const ts   = new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+  const name = `dragonsong-${ts}.wav`;
+
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
-  const ts   = new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
   a.href     = url;
-  a.download = `dragonsong-${ts}.wav`;
+  a.download = name;
   a.click();
   URL.revokeObjectURL(url);
+
+  fetch(`/api/save?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob })
+    .catch((err) => console.error('Dragonsong: failed to save to server output dir', err));
 }
 
 // ── Waveform Visualizer ────────────────────────────────────────────
