@@ -1581,6 +1581,26 @@
       ],
       "stop_command": "bash scripts/stop_tool.sh house-planner",
       "output_dir": "/home/edq/ai_generated/house-planner"
+    },
+    {
+      "id": "kandinsky-sr",
+      "name": "Kandinsky ImageSR",
+      "description": "Image enhance and x2/x4 upscaling (Kandinsky ImageSR 2.0, GGUF Q8_0)",
+      "category": "image",
+      "port": 8082,
+      "path": "/",
+      "icon": "&#128269;",
+      "launch_command": "cd /srv/containers/edq && bash scripts/start_kandinsky_sr.sh",
+      "project_path": null,
+      "features": [
+        "Enhance only (x1)",
+        "x2 / x4 upscale",
+        "Creativity 0-8",
+        "GGUF Q8_0, ~8.5GB VRAM"
+      ],
+      "stop_command": "bash scripts/stop_tool.sh kandinsky-sr",
+      "vram_gb": 8.5,
+      "output_dir": "/home/edq/ai_generated/kandinsky-sr"
     }
   ],
   "categories": {

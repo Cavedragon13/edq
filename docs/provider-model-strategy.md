@@ -103,7 +103,7 @@ Source: https://huggingface.co/blog/openrouter. Not yet wired into `provider_mod
 - **Prompt cache:** send a stable UUID per conversation in the `X-HF-Session-Id` header to keep it on the same provider.
 - **Billing:** provider price on the HF bill, no HF markup. PRO = $2/month credit.
 - **Breaking change:** your own provider API keys (BYOK) no longer work for language models; everything is billed via HF. BYOK still works for image/video providers.
-- **Image, video, audio generation** is unchanged and does *not* go through OpenRouter.
+- **Image, video, audio generation** is unchanged and does _not_ go through OpenRouter.
 - Providers can be disabled per account/org in HF settings. Coming next: linking an OpenRouter account to HF.
 - Practical upshot: an HF token is now a second way into the OpenRouter open-weight catalog. Our direct OpenRouter key path stays the default for text; use HF when consolidating billing on the HF account or using PRO credits.
 
