@@ -170,8 +170,11 @@ fi
 # --- claude skills repo (~/.claude/skills) ---
 cd /home/edq/.claude/skills
 if git rev-parse --git-dir > /dev/null 2>&1; then
-    # Keep the local closeout SOP durable without committing the whole noisy skills tree.
-    git add llkb/SKILL.md 2>/dev/null || true
+    # Track only our house skills, never the whole noisy skills tree. The repo's
+    # .gitignore already un-ignores exactly these two folders (everything else is
+    # ignored), so `git add` on them picks up new files too (e.g. find_free_port.py)
+    # and still skips __pycache__. Staged changes pass the gitleaks gate in commit_staged.
+    git add llkb/ dragonsuite-add/ 2>/dev/null || true
     commit_staged skills push-if-remote
 else
     log "[skills] Not a git repo, skipping"

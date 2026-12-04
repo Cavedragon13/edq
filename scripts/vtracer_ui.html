@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VTracer</title>
+<!--GALLERY-->
+<script>
+  // Dark by default; only an explicit saved "light" overrides, applied before first paint.
+  if (localStorage.getItem('vt-theme') === 'light') document.documentElement.classList.remove('dark');
+</script>
+<style>
+  :root { --bg:#f4f5f7; --panel:#fff; --text:#1f2430; --muted:#667085; --border:#d0d5dd; --input:#fff; --accent:#16a34a; --accent-text:#fff; --chip:#eceff3; --danger:#c0392b; --ok:#2e9e5b; --c1:#e5e7eb; --c2:#f9fafb; }
+  html.dark { --bg:#1e1e1e; --panel:#2d2d2d; --text:#e0e0e0; --muted:#9aa4b2; --border:#4a5568; --input:#252525; --accent:#4cc38a; --accent-text:#10151f; --chip:#383838; --danger:#ff6b5e; --ok:#4cc38a; --c1:#3a3a3a; --c2:#2b2b2b; }
+  * { box-sizing:border-box; transition:background-color .3s ease,color .3s ease,border-color .3s ease; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { display:flex; align-items:center; gap:14px; padding:12px 22px; background:var(--panel); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:18px; margin:0; } header h1 span { color:var(--accent); }
+  .spacer { flex:1; }
+  .pill { font-size:12.5px; padding:4px 11px; border-radius:99px; border:1px solid var(--border); color:var(--muted); background:var(--chip); }
+  .pill::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; background:var(--ok); }
+  #theme { width:36px; height:36px; border-radius:50%; border:1px solid var(--border); background:var(--chip); color:var(--text); font-size:17px; cursor:pointer; transition:transform .4s ease,background-color .3s ease; }
+  #theme:hover { transform:rotate(25deg); }
+  main { display:grid; grid-template-columns:minmax(320px,400px) 1fr; gap:22px; padding:22px; max-width:1700px; margin:0 auto; }
+  @media (max-width:900px){ main{ grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  label.t { display:block; font-size:12.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.7px; margin:16px 0 7px; }
+  label.t:first-child { margin-top:0; }
+  #drop { border:2px dashed var(--border); border-radius:10px; min-height:190px; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--muted); cursor:pointer; overflow:hidden; background:var(--input); padding:8px; }
+  #drop.over { border-color:var(--accent); } #drop img { max-width:100%; max-height:260px; display:block; }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; }
+  .chip { padding:5px 12px; border-radius:99px; border:1px solid var(--border); background:var(--chip); color:var(--text); cursor:pointer; font:inherit; font-size:13px; }
+  .chip.on { background:var(--accent); color:var(--accent-text); border-color:var(--accent); font-weight:600; }
+  .hint { font-size:12.5px; color:var(--muted); margin-top:6px; }
+  select, input[type=number] { width:100%; background:var(--input); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font:inherit; }
+  details { margin-top:16px; } summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  .adv { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  .adv label { font-size:12px; color:var(--muted); display:block; margin-bottom:3px; }
+  .chk { display:flex; gap:8px; align-items:center; margin-top:14px; font-size:14px; }
+  button.btn { cursor:pointer; border-radius:8px; border:1px solid var(--border); background:var(--chip); color:var(--text); padding:8px 14px; font:inherit; }
+  button.btn:hover { border-color:var(--accent); }
+  button.go { width:100%; margin-top:18px; padding:13px; font-size:16px; font-weight:700; background:var(--accent); color:var(--accent-text); border:0; border-radius:10px; cursor:pointer; }
+  button.go:disabled { opacity:.55; cursor:default; }
+  #err { color:var(--danger); font-size:14px; margin-top:12px; min-height:1.2em; white-space:pre-wrap; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); margin:0 0 12px; font-weight:600; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:1100px){ .pair{ grid-template-columns:1fr; } }
+  .view, .tile .im { background-color:var(--c2); background-image:linear-gradient(45deg,var(--c1) 25%,transparent 25%,transparent 75%,var(--c1) 75%),linear-gradient(45deg,var(--c1) 25%,transparent 25%,transparent 75%,var(--c1) 75%); background-size:20px 20px; background-position:0 0,10px 10px; }
+  .view { border:1px solid var(--border); border-radius:10px; aspect-ratio:1; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  .view img { max-width:100%; max-height:100%; display:block; }
+  .cap { font-size:12.5px; color:var(--muted); margin:6px 0 0; }
+  .acts { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 22px; align-items:center; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px; }
+  .tile { border-radius:10px; overflow:hidden; border:1px solid var(--border); background:var(--panel); cursor:pointer; }
+  .tile .im { aspect-ratio:1; display:flex; align-items:center; justify-content:center; }
+  .tile img { max-width:100%; max-height:100%; display:block; }
+  .tile .c { padding:6px 9px; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .empty { color:var(--muted); padding:30px; text-align:center; border:1px dashed var(--border); border-radius:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>V<span>Tracer</span></h1>
+  <div class="spacer"></div>
+  <span class="pill" id="pill">checking…</span>
+  <button id="theme" title="Toggle dark/light" aria-label="Toggle theme">🌙</button>
+</header>
+<main>
+  <section class="card">
+    <label class="t">Image</label>
+    <div id="drop" tabindex="0">Drop an image here, paste, or click to choose<br>(PNG / JPEG / WebP; transparent PNGs stay transparent)</div>
+    <input type="file" id="file" accept="image/*" hidden>
+    <label class="t">Preset</label>
+    <div class="chips" id="presets">
+      <button class="chip on" data-p="logo">Logo / flat color</button>
+      <button class="chip" data-p="poster">Poster</button>
+      <button class="chip" data-p="photo">Photo</button>
+      <button class="chip" data-p="bw">B&amp;W line art</button>
+    </div>
+    <div class="hint" id="phint"></div>
+    <label class="chk"><input type="checkbox" id="hard" checked> Hard-edge transparency (removes dark fringe on transparent PNGs)</label>
+    <details>
+      <summary>Advanced (blank = preset default)</summary>
+      <div class="adv">
+        <div><label>Curve mode</label><select id="mode"><option value="">preset</option><option>spline</option><option>polygon</option><option>pixel</option></select></div>
+        <div><label>Color precision (1–8)</label><input type="number" id="color_precision" min="1" max="8" placeholder="6"></div>
+        <div><label>Filter speckle px (0–128)</label><input type="number" id="filter_speckle" min="0" max="128" placeholder="4"></div>
+        <div><label>Simplify px (0–10)</label><input type="number" id="simplify" min="0" max="10" step="0.5" placeholder="off"></div>
+        <div><label>Max colors (2–256)</label><input type="number" id="max_colors" min="2" max="256" placeholder="auto"></div>
+        <div><label>Max side px</label><input type="number" id="max_side" min="500" max="6000" step="100" placeholder="3000"></div>
+      </div>
+    </details>
+    <button class="go" id="go" disabled>Trace to SVG</button>
+    <div id="err"></div>
+  </section>
+  <section>
+    <div id="result" hidden>
+      <h2>Result</h2>
+      <div class="pair">
+        <div><div class="view"><img id="rsrc" alt="source"></div><div class="cap">Source</div></div>
+        <div><div class="view"><img id="rsvg" alt="traced SVG"></div><div class="cap" id="rcap"></div></div>
+      </div>
+      <div class="acts"><a id="dl" download><button class="btn" type="button">Download SVG</button></a><button class="btn" id="copy" type="button">Copy SVG code</button></div>
+    </div>
+    <h2>Gallery</h2>
+    <div class="grid" id="grid"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let imgB64 = null, imgName = '', busy = false, preset = 'logo';
+const HINTS = {
+  logo: 'Default. Clean, layered flat-color shapes: logos, icons, illustrations, stickers.',
+  poster: 'Fewer colors, bolder regions. Good for posters and screen-print style art.',
+  photo: 'Many color regions to approximate a photo. Big files; the result is a stylised version.',
+  bw: 'Black and white line art, scans, signatures.'
+};
+$('phint').textContent = HINTS.logo;
+
+const setIcon = () => $('theme').textContent = document.documentElement.classList.contains('dark') ? '🌙' : '☀️';
+setIcon();
+$('theme').onclick = () => { const d = document.documentElement.classList.toggle('dark'); localStorage.setItem('vt-theme', d ? 'dark' : 'light'); setIcon(); };
+
+function takeFile(f) {
+  if (!f || !f.type.startsWith('image/')) { $('err').textContent = 'That is not an image file.'; return; }
+  const r = new FileReader();
+  r.onload = () => {
+    imgB64 = r.result.split(',')[1]; imgName = f.name || 'pasted';
+    $('drop').innerHTML = ''; const im = new Image(); im.src = r.result; $('drop').appendChild(im);
+    $('go').disabled = busy; $('err').textContent = '';
+  };
+  r.readAsDataURL(f);
+}
+$('drop').onclick = () => $('file').click();
+$('file').onchange = e => takeFile(e.target.files[0]);
+['dragover','dragenter'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave','drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => takeFile(e.dataTransfer.files[0]));
+document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])][0]; if (f) takeFile(f); });
+
+document.querySelectorAll('#presets .chip').forEach(c => c.onclick = () => {
+  preset = c.dataset.p; $('phint').textContent = HINTS[preset];
+  document.querySelectorAll('#presets .chip').forEach(x => x.classList.toggle('on', x === c));
+});
+
+function tile(m, i) {
+  const d = document.createElement('div'); d.className = 'tile';
+  // First screenful loads eagerly so the page paints complete; only later tiles are lazy.
+  d.innerHTML = '<div class="im"><img ' + (i >= 12 ? 'loading="lazy" ' : '') + 'src="/file/' + m.file + '"></div><div class="c"></div>';
+  d.querySelector('.c').textContent = m.preset + ' · ' + m.created + ' · ' + m.seconds + 's';
+  d.onclick = () => show(m); return d;
+}
+function renderGallery(list) {
+  $('grid').innerHTML = '';
+  if (!list.length) { $('grid').innerHTML = '<div class="empty" style="grid-column:1/-1">No traces yet.</div>'; return; }
+  list.forEach((m, i) => $('grid').appendChild(tile(m, i)));
+}
+function show(m) {
+  $('result').hidden = false;
+  $('rsrc').src = '/file/' + m.source; $('rsvg').src = '/file/' + m.file;
+  $('rcap').textContent = m.paths.toLocaleString() + ' paths · ' + (m.svg_bytes / 1024).toFixed(0) + ' KB · ' + m.seconds + ' s · ' + m.preset + '/' + m.mode + (m.transparent ? ' · transparent' : '');
+  $('dl').href = '/file/' + m.file; $('dl').setAttribute('download', m.file);
+  $('copy').onclick = async () => { const t = await (await fetch('/file/' + m.file)).text(); await navigator.clipboard.writeText(t); $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy SVG code', 1500); };
+}
+renderGallery(window.__GALLERY__ || []);
+if ((window.__GALLERY__ || []).length) show(window.__GALLERY__[0]);
+
+$('go').onclick = async () => {
+  if (!imgB64 || busy) return;
+  busy = true; $('go').disabled = true; $('go').textContent = 'Tracing…'; $('err').textContent = '';
+  const body = { image_b64: imgB64, filename: imgName, preset, hard_alpha: $('hard').checked, mode: $('mode').value };
+  ['color_precision','filter_speckle','simplify','max_colors','max_side'].forEach(k => { if ($(k).value !== '') body[k] = +$(k).value; });
+  try {
+    const r = await fetch('/api/convert', { method: 'POST', body: JSON.stringify(body) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Request failed');
+    show(j); renderGallery(await (await fetch('/api/gallery')).json());
+  } catch (e) { $('err').textContent = e.message; }
+  busy = false; $('go').disabled = !imgB64; $('go').textContent = 'Trace to SVG';
+};
+
+async function poll() {
+  try { const s = await (await fetch('/api/status')).json(); $('pill').textContent = s.busy ? 'tracing…' : 'ready · CPU'; }
+  catch (e) { $('pill').textContent = 'server unreachable'; }
+}
+poll(); setInterval(poll, 5000);
+</script>
+</body>
+</html>

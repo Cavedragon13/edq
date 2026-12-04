@@ -1601,6 +1601,43 @@
       "stop_command": "bash scripts/stop_tool.sh kandinsky-sr",
       "vram_gb": 8.5,
       "output_dir": "/home/edq/ai_generated/kandinsky-sr"
+    },
+    {
+      "id": "minimax-h3-image",
+      "name": "MiniMax H3 Image",
+      "description": "MiniMax-H3-Image text-to-image (pruned NVFP4, 6 steps) with a simple prompt/size/seed UI and gallery, over a headless ComfyUI",
+      "category": "image",
+      "port": 8088,
+      "path": "/",
+      "icon": "&#127912;",
+      "launch_command": "cd /srv/containers/edq && bash scripts/start_minimax_h3_image.sh",
+      "project_path": null,
+      "features": [
+        "4 / 8 / 16 MP output with aspect-ratio presets",
+        "Seed control and reusable prompts from the gallery",
+        "No node graph: headless ComfyUI does the work"
+      ],
+      "stop_command": "bash scripts/stop_tool.sh minimax-h3-image",
+      "vram_gb": 14.6,
+      "output_dir": "/home/edq/ai_generated/minimax-h3-image"
+    },
+    {
+      "id": "vtracer",
+      "name": "VTracer",
+      "description": "Raster to SVG tracer (visioncortex VTracer): logos, icons, flat art and line art in about a second, CPU only, transparent PNGs stay transparent",
+      "category": "vision",
+      "port": 8042,
+      "path": "/",
+      "icon": "&#9998;",
+      "launch_command": "cd /srv/containers/edq && bash scripts/start_vtracer.sh",
+      "project_path": null,
+      "features": [
+        "Logo / Poster / Photo / B&W presets",
+        "Transparent PNG in, transparent SVG out",
+        "No GPU, no model: traces in 1-6 seconds"
+      ],
+      "stop_command": "bash scripts/stop_tool.sh vtracer",
+      "output_dir": "/home/edq/ai_generated/vtracer"
     }
   ],
   "categories": {
