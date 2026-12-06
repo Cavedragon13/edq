@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dragon File Catalog</title>
+<style>
+:root{color-scheme:dark;background:#161c1b;color:#eee9dc;font:16px/1.52 system-ui}body{max-width:1150px;margin:auto;padding:22px}h1{font:500 clamp(2.4rem,7vw,4.6rem)/1 Georgia;margin:.25em 0;color:#f5cb86}h2{margin:.25em 0 .45em}header p,.muted{color:#c7c5b8}.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}button,input,textarea{font:inherit;color:inherit;background:#232c29;border:1px solid #69746b;border-radius:6px;padding:7px 10px;box-sizing:border-box}button{cursor:pointer}button:hover{border-color:#f5cb86}button:disabled{opacity:.5;cursor:default}button.primary{background:#705733;border-color:#dcb475;color:#fff6e4}a{color:#f5cb86}section{padding:16px;background:#1d2522;border:1px solid #46574e;border-radius:9px}.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,1fr);gap:18px}#preview{display:block;width:100%;max-height:62vh;object-fit:contain;background:#131916}#preview[hidden]{display:none}#fields label{display:grid;gap:4px;margin-bottom:8px}#fields input,#fields textarea{width:100%}#saved{margin-top:18px}#records{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:320px;overflow:auto}#records button{text-align:left;width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0}#status{min-height:1.4em;color:#f5cb86;overflow-wrap:anywhere}#filename{font:14px ui-monospace,monospace}@media(max-width:720px){.workspace{grid-template-columns:1fr}}
+</style>
+<header><small>DRAGONSUITE / LOCAL UTILITY</small><h1>Dragon File Catalog</h1><p>Name the copies that matter. The originals stay where you found them.</p></header>
+<div class="bar"><label>Choose images <input id="files" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple></label><button id="prev">Previous</button><button id="next">Next</button><span id="position"></span></div>
+<p id="status" role="status">Choose one or more still images. Nothing scans automatically.</p>
+<div class="workspace">
+<section><h2>Image review</h2><img id="preview" alt="Selected local image" hidden>
+<div class="bar"><button id="analyze" class="primary">Suggest with local AI</button><button id="inspect">Review without AI</button></div>
+<p class="muted">Only the selected image goes to the local model when you click Suggest. The first run can take a moment.</p>
+<details id="prompt-box" hidden><summary>Private saved prompt</summary><pre id="prompt-text"></pre></details></section>
+<section id="fields"><h2>Catalog card</h2>
+<label>Title<input id="title" maxlength="120"></label><label>Export filename (no extension)<input id="filename" maxlength="75"></label>
+<label>Subject<input id="subject" maxlength="200"></label><label>Setting<input id="setting" maxlength="200"></label><label>Visual style<input id="style" maxlength="200"></label>
+<label>Caption<textarea id="caption" maxlength="500" rows="2"></textarea></label><label>Alt text<textarea id="alt_text" maxlength="500" rows="2"></textarea></label>
+<label>Tags (comma separated)<input id="tags" maxlength="1000"></label><label>Private notes<textarea id="notes" maxlength="1200" rows="2"></textarea></label>
+<div class="bar"><button id="save" class="primary">Save private record</button><button id="copy">Download clean copy</button><button id="public">Download public metadata</button></div>
+<small class="muted">Clean copies remove embedded metadata. Public metadata includes labels and captions, not your prompt, notes, or original filename.</small>
+</section></div>
+<section id="saved"><h2>Saved catalog</h2><div class="bar"><label>Search <input id="query" type="search" placeholder="Title, tags or setting"></label><button id="refresh">Refresh</button></div><ul id="records"></ul></section>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), fields=['title','filename','subject','setting','style','caption','alt_text','tags','notes'];
+let files=[], at=0, record=null, busy=false, dirty=false, url='', saved=[];
+const edits=new Map();
+const inputData=()=>Object.fromEntries(fields.map(k=>[k,$(k).value]));
+const status=s=>$('status').textContent=s;
+const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
+function update(){
+ $('prev').disabled=busy||at<1;$('next').disabled=busy||at>=files.length-1;
+ for(const id of ['analyze','inspect','copy'])$(id).disabled=busy||!files[at]||((id==='copy')&&!record?.id);
+ $('save').disabled=busy||!record?.id;$('public').disabled=busy||!record?.id;
+ $('files').disabled=busy;
+ for(const id of fields)$(id).readOnly=busy;
+}
+function show(recordData){
+ record=recordData;dirty=false;const data=record?.fields||{};
+ for(const k of fields)$(k).value=Array.isArray(data[k])?data[k].join(', '):data[k]||'';
+ $('prompt-text').textContent=record?.prompt||'';$('prompt-box').hidden=!record?.prompt;$('prompt-box').open=false;
+ update();
+}
+function showFile(i){
+ if(files[at]&&record?.id)edits.set(files[at],{...record,fields:inputData()});
+ at=i;if(url)URL.revokeObjectURL(url);url='';
+ const f=files[at], im=$('preview');
+ im.hidden=!f;if(f){url=URL.createObjectURL(f);im.src=url}else im.removeAttribute('src');
+ $('position').textContent=f?(at+1)+' / '+files.length+' · '+f.name:'';
+ const prior=f?edits.get(f):null;show(prior||null);
+ status(prior?'Showing work in this browser tab.':f?'Click Suggest, or review without AI.':'Choose one or more still images. No files are scanned automatically.');
+}
+async function post(path,body,headers={}){
+ const r=await fetch(path,{method:'POST',body,headers});
+ if(!r.ok){let msg='Local request failed';try{msg=(await r.json()).error||msg}catch{}throw Error(msg)}
+ return r;
+}
+async function act(action){
+ if(busy)return;busy=true;update();
+ try{await action()}catch(e){status(e.message)}finally{busy=false;update()}
+}
+async function analyze(useAI){
+ if(!files[at])return;
+ if(dirty&&!confirm('Replace the unsaved changes on this card?'))return;
+ status(useAI?'Asking the local model…':'Reading image metadata locally…');
+ const result=await (await post(useAI?'/analyze':'/inspect',files[at])).json();
+ show(result);status(result.status+' · '+result.width+' × '+result.height+' '+result.format);
+}
+function download(blob,name){const u=URL.createObjectURL(blob),a=el('a','');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),10000)}
+$('files').onchange=e=>{const incoming=[...e.target.files];if(!incoming.length)return;if(dirty&&(!record?.id||!confirm('Replace this batch? Unsaved edits in this batch will be cleared.')))return;files=incoming;edits.clear();record=null;showFile(0)};
+$('prev').onclick=()=>showFile(at-1);$('next').onclick=()=>showFile(at+1);
+for(const id of fields)$(id).oninput=()=>{dirty=true};
+$('analyze').onclick=()=>act(()=>analyze(true));$('inspect').onclick=()=>act(()=>analyze(false));
+$('save').onclick=()=>act(async()=>{
+ const result=await (await post('/save',JSON.stringify({id:record.id,prompt:record.prompt,fields:inputData()}),{'Content-Type':'application/json'})).json();
+ show({...record,fields:result.fields});status('Private catalog record saved.');await refresh();
+});
+$('copy').onclick=()=>act(async()=>{
+ const r=await post('/copy',files[at],{'X-Exhibit-Name':$('filename').value.trim()});
+ const filename=(r.headers.get('Content-Disposition')||'').match(/filename="([^"]+)"/)?.[1]||'exhibit-copy';
+ download(await r.blob(),filename);status('Clean copy downloaded. The original was not changed.');
+});
+$('public').onclick=()=>{
+ const {notes,...pub}=inputData();pub.tags=pub.tags.split(',').map(s=>s.trim()).filter(Boolean);
+ const filename=pub.filename.trim().replace(/[^a-z0-9-]+/gi,'-')||'exhibit';
+ download(new Blob([JSON.stringify(pub,null,2)],{type:'application/json'}),filename+'-metadata.json');
+ status('Public metadata downloaded without notes or the prompt.');
+};
+function drawRecords(){
+ const q=$('query').value.toLowerCase().trim(), items=saved.filter(r=>[r.fields.title,r.fields.setting,r.fields.style,(r.fields.tags||[]).join(' ')].some(s=>String(s||'').toLowerCase().includes(q)));
+ $('records').replaceChildren(...items.map(r=>{
+  const li=el('li',''), b=el('button',r.fields.title+' · '+(r.fields.tags||[]).slice(0,4).join(', '));
+  b.onclick=()=>{
+   if(busy||dirty&&!confirm('Leave this unsaved card?'))return;
+   if(files[at]&&record?.id)edits.set(files[at],{...record,fields:inputData()});
+   files=[];at=0;record=null;$('files').value='';showFile(0);show({id:r.id,fields:r.fields,prompt:r.fields.prompt});status('Saved catalog record. To download an image copy, pick the original image again.');
+  };
+  li.append(b);return li;
+ }));
+}
+async function refresh(){
+ const r=await fetch('/records');if(!r.ok)throw Error('Could not read the catalog.');
+ saved=(await r.json()).records;drawRecords();
+}
+$('query').oninput=drawRecords;$('refresh').onclick=()=>refresh().catch(e=>status(e.message));refresh().catch(e=>status(e.message));update();
+</script>
+</html>

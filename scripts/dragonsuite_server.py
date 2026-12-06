@@ -5,6 +5,7 @@ FastAPI server for managing and monitoring AI projects
 """
 
 import json
+from http.client import HTTPConnection, HTTPException as HTTPClientError
 import socket
 import subprocess
 import os
@@ -112,6 +113,31 @@ def check_port(port: int, host: str = "127.0.0.1") -> bool:
         return False
 
 
+def service_status(service: dict) -> str:
+    """A configured identity must match before a listener counts as this service."""
+    port = service.get("port")
+    if not port:
+        return "unchecked"
+    host = service.get("status_host") or "127.0.0.1"
+    if not check_port(port, host):
+        return "offline"
+    identity = service.get("status_identity")
+    if not identity:
+        return "listening"
+    conn = HTTPConnection(host, port, timeout=0.5)
+    try:
+        conn.request("GET", "/health")
+        response = conn.getresponse()
+        expected = identity.encode("utf-8")
+        if response.status == 200 and response.read(len(expected) + 1) == expected:
+            return "verified"
+    except (OSError, HTTPClientError):
+        pass
+    finally:
+        conn.close()
+    return "port_conflict"
+
+
 def get_git_info(project_path: str) -> Optional[dict]:
     """Get git revision info for a project."""
     path = Path(project_path)
@@ -200,7 +226,8 @@ async def get_all_status():
         port = service.get("port")
         always_on = service.get("always_on", False)
         status_host = service.get("status_host") or "127.0.0.1"
-        is_running = True if always_on else (check_port(port, status_host) if port else False)
+        status = service_status(service)
+        is_running = status in {"verified", "listening"}
 
         # Live VRAM: match GPU processes to this service via project_path
         live_vram_gb = None
@@ -225,6 +252,7 @@ async def get_all_status():
             "id": service_id,
             "name": service.get("name"),
             "running": is_running,
+            "status": status,
             "always_on": always_on,
             "port": port,
             "url": url,
@@ -605,7 +633,10 @@ async def start_service(service_id: str, force: bool = False):
 
     port = service.get("port")
     status_host = service.get("status_host") or "127.0.0.1"
-    if port and check_port(port, status_host):
+    status = service_status(service)
+    if status == "port_conflict":
+        raise HTTPException(status_code=409, detail=f"Port {port} is in use by an unverified service")
+    if status in {"verified", "listening"}:
         return {"status": "already_running", "message": f"{service['name']} is already running on {status_host}:{port}"}
 
     # VRAM pre-check for GPU services. Launchers on vram_guard make that decision
@@ -665,6 +696,21 @@ async def stop_service(service_id: str):
         raise HTTPException(status_code=400, detail="Service has no port or stop command configured - cannot stop")
 
     status_host = service.get("status_host") or "127.0.0.1"
+    if service.get("status_identity"):
+        status = service_status(service)
+        if status == "port_conflict":
+            raise HTTPException(status_code=409, detail=f"Port {port} is in use by an unverified service")
+        if status != "verified":
+            return {"status": "not_running", "message": f"{service['name']} is not running"}
+        if not stop_command:
+            raise HTTPException(status_code=400, detail="Verified services require an explicit stop command")
+        try:
+            stopped = subprocess.run(stop_command, shell=True, cwd=BASE_DIR, timeout=40, capture_output=True)
+        except subprocess.TimeoutExpired:
+            raise HTTPException(status_code=504, detail="Stop command timed out")
+        if stopped.returncode or service_status(service) == "verified":
+            raise HTTPException(status_code=500, detail=f"Could not confirm {service['name']} stopped")
+        return {"status": "stopped", "message": f"Stopped {service['name']}"}
     if port and not check_port(port, status_host) and not stop_command:
         return {"status": "not_running", "message": f"{service['name']} is not running"}
 
@@ -733,6 +779,12 @@ async def get_cron_logs():
             tail = lines[-30:]
             entry["tail"] = "\n".join(tail)
             bad = any(w in "\n".join(lines[-5:]).lower() for w in ("error", "traceback", "exception", "failed", "fail:"))
+            if key == "commit":
+                finishes = [i for i, line in enumerate(lines) if line.endswith("nightly_commit finished")]
+                # The last completed run can be much longer than the five-line tail.
+                begin = finishes[-2] + 1 if len(finishes) > 1 else 0
+                end = finishes[-1] + 1 if finishes else len(lines)
+                bad = bad or any("WARNING: push" in line for line in lines[begin:end])
             entry["status"] = "error" if bad else "ok"
         result.append(entry)
     return result

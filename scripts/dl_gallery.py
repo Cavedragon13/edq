@@ -19,6 +19,7 @@ DOWNLOADS = Path.home() / "Downloads"
 AI_GENERATED = Path.home() / "ai_generated"
 THUMB_CACHE = Path("/tmp/dl_thumbs")
 FAVORITES_FILE = Path.home() / ".dl_gallery_favorites.json"
+EXHIBIT_BUILDER = Path(__file__).with_name("dl_gallery_exhibit.html")
 THUMB_SIZE = (320, 320)
 PORT = 8060
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tiff", ".tif", ".avif"}
@@ -477,6 +478,8 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
   #sel-count {{ font-size: .8rem; color: #aaa; padding-right: 4px; }}
   #sel-del {{ background: #5a1a1a; border-color: #8b2020; color: #f87171; }}
 
+  #lb-keep[hidden] {{ display:none; }}
+  #lb-keep[aria-pressed="true"] {{ color:#ffe1a1; border-color:#ac854d; }}
   /* lightbox info panel */
   #lb {{ --infow: min(380px, 40vw); }}
   #lb.info-open {{ padding-right: var(--infow); }}
@@ -511,6 +514,7 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
   </select>
   <span class="meta" id="hdr-meta">{count_text}</span>
   <button class="btn btn-ss" id="ss-btn" {'disabled' if not media else ''} onclick="toggleSlideshow()">&#9654; Slideshow</button>
+  <a class="btn" href="/exhibit-builder" target="_blank" rel="noopener">Exhibit builder</a>
   <button class="btn" onclick="location.reload()">&#8635; Refresh</button>
   <button class="btn" id="theme-toggle" aria-label="Toggle light or dark theme" onclick="toggleTheme()">☀️</button>
 </header>
@@ -555,6 +559,7 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
       <span id="lb-name"></span>
       <span id="lb-counter"></span>
       <button id="lb-info-btn" class="lb-btn" onclick="toggleInfo()" title="Embedded prompt, size, path">&#9432; Info</button>
+      <button id="lb-keep" class="lb-btn" type="button" aria-pressed="false" onclick="toggleGalleryPick()">Keep for exhibit</button>
       <button id="lb-fav" class="lb-btn" onclick="toggleFav(cur)">&#9733; Favorite</button>
       <button id="lb-ss-btn" class="lb-btn btn-ss" onclick="toggleSlideshow()">&#9654; Slideshow</button>
       <button id="lb-ss-pause" class="lb-btn hidden" onclick="toggleSsPause()">&#9646;&#9646; Pause</button>
@@ -679,6 +684,36 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
   const ssBtn     = $('ss-btn');
   const ssBar     = $('ss-bar');
 
+  const galleryPickStorage = 'museum-gallery-picks-v1';
+  function canGalleryKeep(item) {{
+    return item && !item.video && /\\.(?:jpe?g|png|gif|webp|avif)$/i.test(item.name);
+  }}
+  function readGalleryPicks() {{
+    try {{ const stored=JSON.parse(localStorage.getItem(galleryPickStorage)||'[]'); return Array.isArray(stored)?stored:[]; }}
+    catch (_) {{ return []; }}
+  }}
+  function galleryPickURL(item) {{ return rq('/img/' + encodeURIComponent(item.name), item); }}
+  function syncGalleryPick(item) {{
+    const b=$('lb-keep'), allowed=canGalleryKeep(item);
+    b.hidden=!allowed;
+    const kept=allowed&&readGalleryPicks().some(function(p){{return p&&p.url===galleryPickURL(item)}});
+    b.setAttribute('aria-pressed',kept?'true':'false');
+    b.textContent=kept?'Kept for exhibit':'Keep for exhibit';
+  }}
+  function toggleGalleryPick() {{
+    const item=mediaItems[cur];
+    if(!canGalleryKeep(item))return;
+    const url=galleryPickURL(item), list=readGalleryPicks();
+    const index=list.findIndex(function(p){{return p&&p.url===url}});
+    if(index>=0)list.splice(index,1);else list.push({{url:url,name:item.name}});
+    try {{ localStorage.setItem(galleryPickStorage,JSON.stringify(list)); }}
+    catch (_) {{ alert('This browser could not save exhibit picks. The original was not changed.'); }}
+    syncGalleryPick(item);
+  }}
+  window.addEventListener('storage',function(e){{
+    if(e.key===galleryPickStorage&&mediaItems[cur])syncGalleryPick(mediaItems[cur]);
+  }});
+
   function openLb(idx) {{
     cur = idx;
     lb.classList.remove('hidden');
@@ -722,6 +757,7 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
     lbPrev.disabled = pos <= 0;
     lbNext.disabled = pos < 0 || pos === order.length - 1;
     lbFav.classList.toggle('favd', !!item.fav);
+    syncGalleryPick(item);
     if (!lbInfo.classList.contains('hidden')) loadInfo(item);
 
     if (ssActive && !ssPaused) scheduleNext(item.video);
@@ -1077,6 +1113,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
+        if path == "/exhibit-builder":
+            try:
+                self.send_bytes(EXHIBIT_BUILDER.read_bytes(), "text/html; charset=utf-8")
+            except (FileNotFoundError, PermissionError):
+                self.send_error(404)
+            return
         rr = self.root_for_request()
         if rr is None:
             self.send_error(404); return

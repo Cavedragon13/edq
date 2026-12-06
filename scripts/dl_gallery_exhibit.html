@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<title>Museum of AI Slop | Exhibit Builder</title>
+<style>
+:root{color-scheme:dark;background:#171719;color:#f5eedf;font:16px/1.55 system-ui}body{margin:auto;max-width:1220px;padding:25px}h1{font:2.8rem Georgia;margin:0;color:#ffe1a1}h2{margin:.4rem 0}p{margin:.5rem 0 1rem;color:#ddd5c8}label,button,select,input{font:inherit}button,select,input{background:#28262a;color:inherit;border:1px solid #85715a;padding:.4rem .65rem;border-radius:6px}button{cursor:pointer}button:hover,button[aria-current=true]{background:#51412c}.bar{display:flex;gap:12px;flex-wrap:wrap;margin:1em 0;align-items:center}.layout{display:grid;grid-template-columns:minmax(200px,280px) minmax(0,1fr);gap:24px}#list{display:grid;gap:6px;align-content:start;max-height:80vh;overflow:auto}#list button{text-align:left;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}figure{margin:0;padding:6px;background:#242326;border-radius:6px}figure button{width:100%;padding:2px;border:0}figure img{width:100%;height:190px;object-fit:contain}figcaption{font-size:.78rem;overflow-wrap:anywhere}dialog{width:min(92vw,1100px);padding:12px;background:#1c1b1e;color:inherit}dialog img{display:block;margin:auto;max-width:100%;max-height:78vh;object-fit:contain}dialog::backdrop{background:#000c}details pre{white-space:pre-wrap}small{color:#e2cda5}@media(max-width:650px){.layout{grid-template-columns:1fr}#list{max-height:30vh}.grid{grid-template-columns:repeat(auto-fill,minmax(125px,1fr))}}
+#exhibit{border:1px solid #786743;background:#211e1a;padding:14px 18px;border-radius:10px;margin:1.2em 0}#exhibit summary{font-weight:650;cursor:pointer;color:#ffe1a1}#exhibit label{display:grid;gap:4px;min-width:200px;flex:1}#exhibit textarea{font:inherit;padding:7px;border:1px solid #85715a;border-radius:6px;background:#28262a;color:inherit;resize:vertical}#picks{max-height:230px;overflow:auto;padding-left:1.7em}#picks li{padding:5px;overflow-wrap:anywhere}#picks li button{padding:2px 6px;margin-left:5px}figure .keep{display:flex;align-items:center;gap:6px;margin:5px 0;color:#ffe1a1;font-size:.85rem}figure .keep input{accent-color:#e1b86d}figure:has(.keep input:checked){outline:2px solid #deaf64}button:disabled{opacity:.5;cursor:default}
+#prompt-result{padding:.4rem .65rem;background:#28262a;max-height:245px;overflow:auto;border-radius:6px}#prompt-result pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:.4em 0}#prompt-result details{margin:.55em 0}#prompt-result summary{color:#ffe1a1}
+.museum-top{display:flex;gap:12px 24px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}.museum-top h1{font-size:clamp(2rem,5.2vw,4rem)}.quick-links{display:flex;gap:8px 15px;flex-wrap:wrap;font-size:.9rem}a{color:#ffe1a1}.layout{grid-template-columns:minmax(190px,240px) minmax(0,1fr);align-items:start}#main{grid-column:2;grid-row:1;min-width:0;scroll-margin-top:14px}#sessions{grid-column:1;grid-row:1;min-width:0}#sessions .bar{gap:6px;margin:.45em 0}#sessions input,#sessions select{width:100%;min-width:0;box-sizing:border-box}#list:empty{display:none}.session-heading{font-size:1rem;color:#e2cda5}.gallery-empty{padding:24px;background:#242326;border:1px solid #574f43;border-radius:8px}#archive-controls{margin-top:32px;padding-top:16px;border-top:1px solid #786743;scroll-margin-top:12px}.mobile-sessions{display:none}@media(max-width:650px){.layout{grid-template-columns:1fr;gap:10px}#main{grid-column:1;grid-row:1}#sessions{grid-column:1;grid-row:2}#sessions .bar{display:grid;grid-template-columns:1fr 1fr}.mobile-sessions{display:inline}}
+#light .light-keep{display:inline-flex;align-items:center;gap:7px;padding:.4rem .65rem;border:1px solid #9d7b48;border-radius:6px;color:#ffe1a1;cursor:pointer}#light .light-keep input{margin:0;accent-color:#e1b86d}#light .light-keep:has(input:checked){background:#51412c}
+</style>
+<header id="review-top" class="museum-top"><h1>Museum of AI Slop</h1>
+ <div class="quick-links"><a href="#archive-controls">Load ZIPs or folders</a><a id="tray-link" href="#exhibit">Exhibit tray (0)</a><a class="mobile-sessions" href="#sessions">Sessions</a></div>
+</header>
+<div class="layout" id="gallery-view">
+ <main id="main" tabindex="-1"><p class="gallery-empty">The gallery opens here. <a href="#archive-controls">Load a ZIP or folder</a> to start.</p></main>
+ <aside id="sessions"><h2 class="session-heading">Sessions</h2><div class="bar"><input id="search" type="search" placeholder="Find a session" aria-label="Find a session"><select id="filter" aria-label="Filter by decision"><option>All decisions</option><option>Unreviewed</option><option>Shortlist</option><option>Revisit</option><option>Skip</option></select></div><nav id="list" aria-label="Loaded sessions"></nav></aside>
+</div>
+<section id="archive-controls" aria-label="Archive controls">
+ <h2>Load archives</h2>
+ <div class="bar"><button type="button" id="load-gallery-picks">Load Downloads Gallery picks</button><button type="button" id="clear-gallery-picks">Clear saved Gallery picks</button><a href="/" target="_blank" rel="noopener">Open Downloads Gallery</a></div>
+ <div class="bar"><label>DragonArt ZIPs <input id="zip" type="file" accept=".zip" multiple></label><label>DragonArt folder <input id="folder" type="file" webkitdirectory multiple></label></div>
+<div class="bar"><label>Plain image ZIPs (CGDream and others) <input id="imageZip" type="file" accept=".zip" multiple></label></div>
+<p>The DragonArt pickers recognize the original gallery format. The plain image picker needs no gallery page or session log. Select one or more ZIPs to see the supported images inside, including images in subfolders.</p>
+<p id="status" aria-live="polite">No files selected.</p>
+<details id="errors" hidden><summary>Files skipped or unavailable</summary><pre></pre></details>
+
+ <p>Files stay in this browser. Nothing is uploaded or published.</p>
+ <details><summary>Session decisions</summary><div class="bar"><button id="export">Export decisions</button><label>Import decisions <input id="import" type="file" accept=".json"></label></div>
+</details>
+ <p><a href="#gallery-view">Back to gallery</a></p>
+</section>
+<details id="exhibit" open><summary>Exhibit tray <span id="pick-count">(0 images)</span></summary>
+<p>Check <strong>Keep for exhibit</strong> under any image. Picks carry across archives while this page stays open. Only checked images go into the exhibit.</p>
+<div class="bar"><label>Exhibit title <input id="exhibit-title" maxlength="120" placeholder="Untitled exhibit"></label><label>Exhibit note (optional) <textarea id="exhibit-note" rows="2" maxlength="1500" placeholder="A few words about this set"></textarea></label></div>
+<ol id="picks"></ol>
+<div class="bar"><button id="preview-exhibit" disabled>Download preview HTML</button><button id="export-exhibit" disabled>Download exhibit ZIP</button><button id="clear-exhibit" disabled>Clear picks</button></div>
+<small>The preview is one offline file. The exhibit ZIP contains a web page and copies of only the images you selected. Downloads do not publish anything. Image bytes and embedded metadata are kept as-is.</small><p id="exhibit-status" aria-live="polite"></p>
+</details>
+
+<dialog id="light"><div class="bar"><button id="prev">Previous</button><button id="next">Next</button><button id="close">Close</button><label class="light-keep"><input id="light-keep" type="checkbox">Keep for exhibit</label><span id="caption"></span><button id="show-prompt" type="button" aria-expanded="false" aria-controls="prompt-result">Show saved prompt</button></div><div id="prompt-result" aria-live="polite" hidden></div><img alt=""></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), el=(tag,s)=>{const e=document.createElement(tag); if(s!==undefined)e.textContent=s; return e};
+const sessions=new Map(), decisions=new Map(), failures=new Map(), labels=['Unreviewed','Shortlist','Revisit','Skip'];
+const sort=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'}), decoder=new TextDecoder(), imagePattern=/\.(png|jpe?g|webp|gif|avif)$/i;
+let chosen=null, pictures=[], generation=0, activeIndex=0, lightURL='', urls=[], observer, queue=[], busy=false;
+try{for(const [key,value] of JSON.parse(localStorage.getItem('dragonart-full-review-1')||'[]'))if(labels.includes(value))decisions.set(key,value)}catch{}
+function remember(){try{localStorage.setItem('dragonart-full-review-1',JSON.stringify([...decisions]))}catch{}}
+function getPath(f){return f.webkitRelativePath||f.name}
+const basename=s=>s.split(/[\\/]/).pop(), dv=b=>new DataView(b), mime=n=>({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',avif:'image/avif'}[n.split('.').pop().toLowerCase()]||'application/octet-stream');
+async function zipEntries(file){
+ const buf=await file.slice(Math.max(0,file.size-65557)).arrayBuffer(), d=dv(buf); let end=-1;
+ for(let j=d.byteLength-22;j>=0;j--)if(d.getUint32(j,true)===0x06054b50 && j+22+d.getUint16(j+20,true)===d.byteLength){end=j;break}
+ if(end<0)throw Error('ZIP index not readable');
+ const n=d.getUint16(end+10,true), size=d.getUint32(end+12,true), start=d.getUint32(end+16,true);
+ if(n===65535||size===0xffffffff||start===0xffffffff||d.getUint16(end+4,true)||d.getUint16(end+6,true)||start+size>file.size||size>32*1024*1024)throw Error('ZIP format not supported');
+ const b=await file.slice(start,start+size).arrayBuffer(), c=dv(b), out=[];let i=0;
+ for(let k=0;k<n;k++){
+  if(i+46>c.byteLength||c.getUint32(i,true)!==0x02014b50)throw Error('ZIP index damaged');
+  const size=c.getUint32(i+20,true), raw=c.getUint32(i+24,true), nameSize=c.getUint16(i+28,true), extra=c.getUint16(i+30,true), comment=c.getUint16(i+32,true), start=c.getUint32(i+42,true), flags=c.getUint16(i+8,true), method=c.getUint16(i+10,true);
+  if(i+46+nameSize+extra+comment>c.byteLength)throw Error('ZIP name incomplete');
+  const name=decoder.decode(new Uint8Array(b,i+46,nameSize)); i+=46+nameSize+extra+comment;
+  out.push({name,blob:async()=>{
+   if(flags&1)throw Error('Encrypted file');
+   if(raw>64*1024*1024||size>64*1024*1024)throw Error('Image exceeds the viewer limit');
+   const h=dv(await file.slice(start,start+30).arrayBuffer());
+   if(h.byteLength<30||h.getUint32(0,true)!==0x04034b50)throw Error('Invalid ZIP entry');
+   const off=start+30+h.getUint16(26,true)+h.getUint16(28,true);
+   if(off+size>file.size)throw Error('ZIP entry incomplete');
+   const p=file.slice(off,off+size,mime(name));
+   if(method===0)return p;
+   if(method===8){
+    const reader=p.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), chunks=[]; let bytes=0;
+    while(true){const {done,value}=await reader.read(); if(done)break; bytes+=value.length;if(bytes>raw){await reader.cancel();throw Error('ZIP entry size does not match its index')}chunks.push(value)}
+    if(bytes!==raw)throw Error('ZIP entry truncated');return new Blob(chunks,{type:mime(name)});
+   }
+   throw Error('ZIP compression not supported');
+  }});
+ }
+ return out;
+}
+function hasLegacyFingerprint(html, names, prefix){
+ const clean=s=>s.trim().replace(/\s+/g,' ');
+ const title=html.match(/<title\b[^>]*>\s*Session:\s*([^<]{1,400})<\/title\s*>/i)?.[1];
+ const heading=html.match(/<h1\b[^>]*>([^<]{1,400})<\/h1\s*>/i)?.[1];
+ if(!title||!heading||clean(title)!==clean(heading))return false;
+ const refs=new Set([...html.matchAll(/\b(?:src|href)\s*=\s*(["'])(images\/(?:source_image|step_\d+_(?:before|after))\.(?:png|jpe?g|webp|gif|avif))\1/gi)].map(m=>m[2]));
+ const after=[...refs].filter(n=>/_after\./i.test(n));
+ if(!after.length||!after.every(n=>names.has(prefix+n)))return false;
+ const source=[...refs].some(n=>/^images\/source_image\./i.test(n)&&names.has(prefix+n));
+ if(source)return true;
+ const pairs=after.filter(n=>{
+  const stem=n.replace(/_after\.[^.]+$/i,'_before.');
+  return [...refs].some(r=>r.startsWith(stem)&&names.has(prefix+r));
+ });
+ return pairs.length>=2;
+}
+async function listGallery(entries){
+ const names=new Set(entries.map(e=>e.name));
+ for(const e of entries.filter(e=>/^(?:.*\/)?index\.html$/i.test(e.name))){
+  const prefix=e.name.slice(0,-10);
+  const imgs=entries.filter(e=>e.name.startsWith(prefix+'images/')&&imagePattern.test(e.name)&&!basename(e.name).startsWith('.'));
+  if(!imgs.length)continue;
+  if(names.has(prefix+'session_log.txt'))return {imgs, metadata:entries.filter(e=>e.name.startsWith(prefix)&&/\.(txt|json)$/i.test(e.name))};
+  const index=await e.blob();
+  if(hasLegacyFingerprint(await index.slice(0,1024*1024).text(),names,prefix))return {imgs, metadata:entries.filter(e=>e.name.startsWith(prefix)&&/\.(txt|json)$/i.test(e.name))};
+ }
+ throw Error('No recognized DragonArt gallery found');
+}
+async function add(path,kind,entries){
+ const {imgs,metadata}=await listGallery(entries), key=kind+':'+path;
+ const name=basename(path).replace(/\.zip$/i,'').replace(/_session(?=\b|_)/i,'').replaceAll('_',' ');
+ sessions.set(key,{key,name,path,kind,imgs,metadata}); failures.delete(path);
+}
+function looseImages(entries){
+ return entries.filter(e=>imagePattern.test(e.name)&&!e.name.split(/[\\/]/).some(p=>!p||p.startsWith('.')||p.toLowerCase()==='__macosx'));
+}
+async function addPlain(file){
+ const path=getPath(file), entries=await zipEntries(file), imgs=looseImages(entries), metadata=entries.filter(e=>/\.(txt|json)$/i.test(e.name));
+ if(!imgs.length)throw Error('No supported image files found');
+ const kind='Image ZIP', key=kind+':'+path;
+ sessions.set(key,{key,name:basename(path).replace(/\.zip$/i,''),path,kind,imgs,metadata});failures.delete(path);
+}
+async function process(files,plain=false){
+ let count=0, loaded=0;
+ const candidates=files.filter(f=>/\.zip$/i.test(f.name)&&!f.name.startsWith('.'));
+ const dirs=new Map();
+ for(const f of files){
+  const path=f.webkitRelativePath;
+  if(!path)continue;
+  let match=path.match(/^(.*)\/(index\.html|session_log\.txt)$/);
+  if(!match)match=path.match(/^(.*)\/(images\/.+)$/);
+  if(!match)continue;
+  if(!dirs.has(match[1]))dirs.set(match[1],[]);
+  dirs.get(match[1]).push({name:match[2],blob:async()=>f});
+ }
+ const jobs=[
+  ...candidates.map(f=>[getPath(f),plain?()=>addPlain(f):async()=>add(getPath(f),'ZIP',await zipEntries(f))]),
+  ...[...dirs].filter(([,es])=>es.some(e=>e.name==='index.html')&&es.some(e=>e.name.startsWith('images/'))).map(([dir,es])=>[dir,()=>add(dir,'Folder',es)])
+ ];
+ $('status').textContent='Checking '+jobs.length+' ZIPs and gallery folders…';
+ for(const [path,job] of jobs){try{await job();loaded++}catch(e){failures.set(path,e.message)}if(++count%10===0)showStatus('Checked '+count+' of '+jobs.length+'. ')}
+ showStatus(jobs.length?'':'No supported ZIPs or DragonArt folders found in that selection. ');
+ if(!chosen&&sessions.size){chosen=[...sessions.values()].sort((a,b)=>sort.compare(a.name,b.name))[0];drawGallery()}
+ drawList();
+ return loaded;
+}
+function showStatus(prefix=''){
+ $('status').textContent=prefix+sessions.size+' galleries loaded'+(failures.size?' · '+failures.size+' skipped or unavailable':'')+'.';
+ $('errors').hidden=!failures.size; $('errors').querySelector('pre').textContent=[...failures].map(([p,e])=>p+': '+e).join('\n');
+}
+function drawList(){
+ const q=$('search').value.trim().toLowerCase(), f=$('filter').value, els=[];
+ for(const s of [...sessions.values()].sort((a,b)=>sort.compare(a.name,b.name))){
+  const d=decisions.get(s.key)||labels[0];if((f!=='All decisions'&&f!==d)||!s.path.toLowerCase().includes(q)&&!s.name.toLowerCase().includes(q))continue;
+  const b=el('button',s.name+' · '+s.kind);b.setAttribute('aria-current',String(chosen?.key===s.key));b.title=s.path;b.onclick=()=>{chosen=s;drawGallery();drawList();$('main').focus({preventScroll:true});$('gallery-view').scrollIntoView({block:'start'})};els.push(b);
+ }
+ $('list').replaceChildren(...els);
+}
+function rank(x){const n=basename(x.name);return /_after\./i.test(n)?0:/^(?:initial_image|source_image)\./i.test(n)?1:/_before\./i.test(n)?3:2}
+function drawGallery(){
+ generation++;observer?.disconnect();queue=[];for(const u of urls)URL.revokeObjectURL(u);urls=[];
+ const s=chosen, mode=el('select'), order=el('select'); mode.setAttribute('aria-label','Review decision');order.setAttribute('aria-label','Images shown');
+ for(const d of labels)mode.append(new Option(d));mode.value=decisions.get(s.key)||labels[0];
+ mode.onchange=()=>{decisions.set(s.key,mode.value);remember();drawList()};
+ const plain=s.kind==='Image ZIP'||s.kind==='Gallery';
+ for(const d of plain?['Filename A to Z','Filename Z to A']:['Results first','All in session order','After images only'])order.append(new Option(d));
+ const heading=el('h2',s.name), source=el('small',s.path), grid=el('div'), bar=el('div');grid.className='grid';bar.className='bar';bar.append(mode,order);
+ $('main').replaceChildren(heading,source,bar,grid);
+ function paint(){
+  observer?.disconnect();queue=[];for(const u of urls)URL.revokeObjectURL(u);urls=[];
+  const renderToken=++generation;
+  pictures=s.imgs.slice();const byName=(a,b)=>sort.compare(a.name,b.name);
+  if(plain)pictures.sort((a,b)=>(order.selectedIndex===0?1:-1)*(sort.compare(basename(a.name),basename(b.name))||byName(a,b)));
+  else if(order.selectedIndex===0)pictures.sort((a,b)=>rank(a)-rank(b)||(rank(a)===0?byName(b,a):byName(a,b)));
+  else if(order.selectedIndex===1)pictures.sort((a,b)=>{const clean=e=>e.name.replace(/_(before|after)\.[^.]+$/i,'');const pair=e=>/_before\./i.test(e.name)?0:1;return Number(/^(?:initial_image|source_image)\./i.test(basename(b.name)))-Number(/^(?:initial_image|source_image)\./i.test(basename(a.name)))||sort.compare(clean(a),clean(b))||pair(a)-pair(b)||byName(a,b)});
+  else pictures=pictures.filter(e=>rank(e)===0).sort(byName);
+  observer=new IntersectionObserver(items=>{for(const it of items)if(it.isIntersecting){observer.unobserve(it.target);queue.push([it.target,renderToken]);drain()}},{rootMargin:'150px'});
+  const nodes=pictures.map((p,i)=>{const fig=el('figure'),b=el('button'),im=el('img');im.alt=basename(p.name);im.dataset.index=i;
+    b.setAttribute('aria-label','Enlarge '+im.alt);b.append(im);b.onclick=()=>openImage(i);
+    fig.append(b,el('figcaption',im.alt),pickControl(s,p));observer.observe(im);return fig});
+  grid.replaceChildren(...(nodes.length?nodes:[el('p','No matching images.')]));
+ }
+ order.onchange=paint;paint();
+}
+async function drain(){
+ if(busy)return;busy=true;
+ while(queue.length){
+  const [im,t]=queue.shift();if(t!==generation||!im.isConnected)continue;const entry=pictures[Number(im.dataset.index)];
+  try{const b=await entry.blob();if(t!==generation||!im.isConnected)continue;const url=URL.createObjectURL(b);urls.push(url);im.src=url;im.onerror=()=>{im.alt='Cannot display '+basename(entry.name)}}catch{im.alt='Cannot read '+basename(entry.name)}
+ }busy=false;
+}
+let lightToken=0;
+function syncLightKeep(){
+ const c=$('light-keep'), p=pictures[activeIndex];
+ c.disabled=!p||!chosen||exhibitBusy;
+ c.checked=!!(p&&chosen&&picks.has(pickKey(chosen,p)));
+ if(p)c.setAttribute('aria-label','Keep '+basename(p.name)+' for exhibit');
+}
+$('light-keep').onchange=()=>{
+ const c=$('light-keep'), p=pictures[activeIndex];
+ if($('light').open&&p&&chosen&&!exhibitBusy)setPick(chosen,p,c.checked);
+ syncLightKeep();
+};
+async function openImage(i){
+ if(!pictures.length)return;activeIndex=(i+pictures.length)%pictures.length;
+ const d=$('light'),im=d.querySelector('img'), entry=pictures[activeIndex], token=++lightToken;
+ hidePromptPanel();syncLightKeep();
+ if(lightURL)URL.revokeObjectURL(lightURL);lightURL='';im.removeAttribute('src');im.alt=basename(entry.name);$('caption').textContent=(activeIndex+1)+' / '+pictures.length+' · '+im.alt;
+ if(!d.open)d.showModal();
+ try{const b=await entry.blob();if(token!==lightToken||!d.open)return;lightURL=URL.createObjectURL(b);im.src=lightURL}catch{if(token===lightToken)$('caption').textContent+=' · Cannot read image'}
+}
+$('light').onclose=()=>{lightToken++;hidePromptPanel();if(lightURL)URL.revokeObjectURL(lightURL);lightURL='';$('light').querySelector('img').removeAttribute('src')};
+$('prev').onclick=()=>openImage(activeIndex-1);$('next').onclick=()=>openImage(activeIndex+1);$('close').onclick=()=>$('light').close();
+$('light').onkeydown=e=>{if(e.key==='ArrowLeft')openImage(activeIndex-1);if(e.key==='ArrowRight')openImage(activeIndex+1)};
+
+
+const textLimit=128*1024;
+const fromLatin=a=>new TextDecoder('windows-1252').decode(a);
+const bytesText=a=>decoder.decode(a);
+const promptFields=/^(?:parameters|prompt|positive prompt|negative prompt|generation prompt|text prompt|revised prompt|original prompt|user prompt)$/i;
+async function inflateText(a){
+ const r=new Blob([a]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+ const out=[];let bytes=0;
+ try{for(;;){const {value,done}=await r.read();if(done)break;bytes+=value.length;if(bytes>textLimit){await r.cancel();return ''}out.push(value)}}
+ catch{return ''}
+ return new Blob(out).text();
+}
+async function pngPromptData(blob){
+ const signature=new Uint8Array(await blob.slice(0,8).arrayBuffer()), magic=[137,80,78,71,13,10,26,10], results=[];
+ if(signature.length!==8||!magic.every((b,i)=>b===signature[i]))return results;
+ for(let pos=8,count=0;pos+12<=blob.size&&count<8192;count++){
+  const header=await blob.slice(pos,pos+8).arrayBuffer(), len=new DataView(header).getUint32(0), type=fromLatin(new Uint8Array(header,4));
+  if(pos+len+12>blob.size)break;
+  if(type==='IEND')break;
+  if(['tEXt','zTXt','iTXt'].includes(type)&&len<=textLimit){
+   const data=new Uint8Array(await blob.slice(pos+8,pos+8+len).arrayBuffer()), end=data.indexOf(0);
+   if(end>0){
+    const key=fromLatin(data.subarray(0,end)), payload=data.subarray(end+1);
+    if(promptFields.test(key)){
+     let value='';
+     if(type==='tEXt')value=fromLatin(payload);
+     if(type==='zTXt'&&payload[0]===0)value=await inflateText(payload.subarray(1));
+     if(type==='iTXt'&&payload.length>4){
+      const a=payload.indexOf(0,2), b=a<0?-1:payload.indexOf(0,a+1);
+      if(b>=0&&payload[1]===0)value=payload[0]===1?await inflateText(payload.subarray(b+1)):payload[0]===0?bytesText(payload.subarray(b+1)):'';
+     }
+     if(value.trim())results.push({label:'PNG metadata · '+key,text:value.trim()});
+    }
+   }
+  }
+  pos+=len+12;
+ }
+ return results;
+}
+function sidecarText(raw,isJSON){
+ if(!isJSON)return raw.trim();
+ try{
+  const values=[];let todo=[JSON.parse(raw)],visited=0;
+  while(todo.length&&visited++<2000){
+   const obj=todo.pop();if(!obj||typeof obj!=='object')continue;
+   for(const [k,v] of Object.entries(obj)){
+    if(typeof v==='string'&&promptFields.test(k.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]/g,' ')))values.push(k+': '+v);
+    else if(v&&typeof v==='object')todo.push(v);
+   }
+  }
+  return values.join('\n\n');
+ }catch{return ''}
+}
+async function getSavedPrompt(s,p){
+ const stem=p.name.replace(/\.[^.]+$/,'').toLowerCase(), lower=p.name.toLowerCase();
+ const sidecarNames=new Set([stem+'.txt',stem+'.json',lower+'.txt',lower+'.json',stem+'.prompt.txt',stem+'.metadata.json']);
+ const results=[];
+ for(const e of s.metadata||[]){
+  if(!sidecarNames.has(e.name.toLowerCase()))continue;
+  try{
+   const b=await e.blob();const line=sidecarText(await b.slice(0,textLimit).text(),/\.json$/i.test(e.name));
+   if(line)results.push({label:'Matching sidecar · '+basename(e.name),text:line});
+  }catch{}
+ }
+ if(/\.png$/i.test(p.name))try{results.push(...await pngPromptData(await p.blob()))}catch{}
+ const logs=(s.metadata||[]).filter(e=>/(^|\/)session_log\.txt$/i.test(e.name));
+ const log=logs.length===1?logs[0]:null;let sessionLog='';
+ if(log)try{sessionLog=await (await log.blob()).slice(0,textLimit).text()}catch{}
+ return {results,sessionLog};
+}
+let promptViewToken=0;
+function hidePromptPanel(){
+ promptViewToken++;
+ const box=$('prompt-result'), button=$('show-prompt');
+ box.hidden=true;box.replaceChildren();
+ button.textContent='Show saved prompt';button.setAttribute('aria-expanded','false');
+}
+async function showSavedPrompt(){
+ const entry=pictures[activeIndex], s=chosen, token=lightToken, box=$('prompt-result'), button=$('show-prompt');
+ if(!entry||!s||!$('light').open)return;
+ if(!box.hidden){hidePromptPanel();return}
+ const request=++promptViewToken;
+ box.hidden=false;box.replaceChildren(el('p','Checking local metadata…'));
+ button.textContent='Hide prompt panel';button.setAttribute('aria-expanded','true');
+ try{
+  const {results,sessionLog}=await getSavedPrompt(s,entry);
+  if(lightToken!==token||request!==promptViewToken||!$('light').open)return;
+  const content=results.map(({label,text})=>{
+   const section=el('details'), body=el('pre',text), copy=el('button','Copy');section.open=true;copy.type='button';
+   copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(text);copy.textContent='Copied'}
+    catch{const range=document.createRange(), selection=window.getSelection();range.selectNodeContents(body);selection.removeAllRanges();selection.addRange(range);copy.textContent='Selected: press Ctrl+C or Cmd+C'}
+   };
+   section.append(el('summary',label),copy,body);return section;
+  });
+  if(!results.length)content.push(el('p','No prompt found in the supported metadata for this image.'));
+  if(sessionLog){const section=el('details');section.append(el('summary','Session log (whole archive; not matched to this image)'),el('pre',sessionLog));content.push(section)}
+  box.replaceChildren(...content);
+ }catch{if(lightToken===token&&request===promptViewToken&&$('light').open)box.replaceChildren(el('p','Could not read the saved metadata.'))}
+}
+$('show-prompt').onclick=showSavedPrompt;
+
+const picks=new Map(); let exhibitBusy=false;
+const pickKey=(s,p)=>JSON.stringify([s.key,p.url||p.name]);
+function drawTray(){
+ const rows=[...picks];
+ $('pick-count').textContent='('+rows.length+(rows.length===1?' image':' images')+')';
+ $('tray-link').textContent='Exhibit tray ('+rows.length+')';
+ for(const id of ['preview-exhibit','export-exhibit','clear-exhibit'])$(id).disabled=!rows.length||exhibitBusy;
+ const buttons=(word,action,disabled=false)=>{const b=el('button',word);b.type='button';b.disabled=disabled||exhibitBusy;b.onclick=action;return b};
+ $('picks').replaceChildren(...rows.map(([key,{p,s}],i)=>{
+  const line=el('li',basename(p.name)+' · '+s.name);
+  line.append(buttons('Up',()=>movePick(i,-1),i===0),buttons('Down',()=>movePick(i,1),i===rows.length-1),buttons('Remove',()=>setPick(s,p,false)));
+  return line;
+ }));
+}
+function movePick(i,delta){
+ if(exhibitBusy)return;const rows=[...picks], j=i+delta;
+ if(j<0||j>=rows.length)return;
+ [rows[i],rows[j]]=[rows[j],rows[i]];picks.clear();for(const [k,v] of rows)picks.set(k,v);drawTray();
+}
+function setPick(s,p,checked){
+ if(exhibitBusy)return;
+ const key=pickKey(s,p);if(checked)picks.set(key,{s,p});else picks.delete(key);
+ for(const c of $('main').querySelectorAll('.keep input'))if(c.dataset.pick===key)c.checked=checked;
+ if($('light').open)syncLightKeep();
+ drawTray();
+}
+function pickControl(s,p){
+ const label=el('label'), checkbox=el('input');
+ label.className='keep';checkbox.type='checkbox';checkbox.dataset.pick=pickKey(s,p);checkbox.checked=picks.has(checkbox.dataset.pick);
+ checkbox.setAttribute('aria-label','Keep '+basename(p.name)+' for exhibit');
+ checkbox.onchange=()=>{if(exhibitBusy){checkbox.checked=picks.has(checkbox.dataset.pick);return}setPick(s,p,checkbox.checked)};
+ label.append(checkbox,document.createTextNode('Keep for exhibit'));return label;
+}
+const utf8=new TextEncoder();
+const htmlEsc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const slug=s=>s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,65).replace(/-$/,'')||'untitled-exhibit';
+function exhibitPage(title,note,frames){
+ const head='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src \'self\' data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>'+htmlEsc(title)+' | Museum of AI Slop</title>';
+ const css='<style>:root{color-scheme:dark;background:#16211e;color:#f7ead4;font:16px/1.55 system-ui}body{margin:0}header,main,footer{max-width:1260px;margin:auto;padding:clamp(20px,5vw,72px)}header{padding-bottom:24px}main{padding-top:12px;padding-bottom:28px}.museum{letter-spacing:.14em;text-transform:uppercase;font-size:.78rem;font-weight:700;color:#efc078}.museum:before{content:"◇";margin-right:.65em}h1{font:500 clamp(2.5rem,8vw,6rem)/.96 Georgia,serif;margin:.3em 0 .25em;overflow-wrap:anywhere}.note{max-width:62ch;white-space:pre-wrap;color:#e0d3bb}.plate-count,figcaption,footer{color:#d2b68f}.plates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:clamp(14px,3vw,30px)}figure{margin:0;background:#202e28;border:1px solid #5b5746;border-radius:4px;padding:10px}figure img{display:block;width:100%;height:clamp(230px,28vw,440px);object-fit:contain;background:#101714}figcaption{padding:.55rem .2rem .15rem;font-size:.8rem;display:flex;align-items:center;justify-content:space-between;gap:10px}a{color:#efc078}a:focus-visible{outline:2px solid currentColor;outline-offset:3px}figure:target{grid-column:1/-1;scroll-margin-top:10px}figure:target img{height:auto;max-height:85vh}.close{display:none}figure:target .close{display:inline}footer{font-size:.83rem;padding-top:10px;border-top:1px solid #5b5746}</style>';
+ const start='<header id="top"><div class="museum">Museum of AI Slop</div><h1>'+htmlEsc(title)+'</h1>'+ (note?'<p class="note">'+htmlEsc(note)+'</p>':'') +'<p class="plate-count">'+frames.length+(frames.length===1?' work':' works')+'</p></header><main id="gallery"><div class="plates">';
+ const cards=frames.map((f,i)=>{
+  const n=String(i+1).padStart(2,'0'), id='plate-'+n;
+  return '<figure id="'+id+'"><a href="#'+id+'" aria-label="Enlarge work '+n+'"><img src="'+htmlEsc(f)+'" alt="Exhibit work '+n+'" loading="lazy" decoding="async"></a><figcaption><span>Plate '+n+'</span><a class="close" href="#gallery">Back to grid</a></figcaption></figure>';
+ });
+ return [head,css,start,...cards,'</div></main><footer>Museum of AI Slop · A Seed13 Productions exhibit</footer></html>'];
+}
+function crc32(a){
+ let c=0xffffffff;for(const x of a)c=(c>>>8)^crcTable[(c^x)&255];return (c^0xffffffff)>>>0;
+}
+const crcTable=Uint32Array.from({length:256},(_,n)=>{for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0);return n>>>0});
+function makeZip(files){
+ const data=[],central=[];let offset=0, directorySize=0;
+ for(const {name,bytes} of files){
+  const n=utf8.encode(name), crc=crc32(bytes);
+  const a=new Uint8Array(30+n.length), l=new DataView(a.buffer);l.setUint32(0,0x04034b50,true); l.setUint16(4,20,true); l.setUint16(6,0x0800,true); l.setUint16(12,33,true);l.setUint32(14,crc,true);l.setUint32(18,bytes.length,true);l.setUint32(22,bytes.length,true);l.setUint16(26,n.length,true);a.set(n,30);
+  const b=new Uint8Array(46+n.length), c=new DataView(b.buffer);c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,33,true);c.setUint32(16,crc,true);c.setUint32(20,bytes.length,true);c.setUint32(24,bytes.length,true);c.setUint16(28,n.length,true);c.setUint32(42,offset,true);b.set(n,46);
+  data.push(a,bytes);central.push(b);offset+=a.length+bytes.length;directorySize+=b.length;
+ }
+ const end=new Uint8Array(22), e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,directorySize,true);e.setUint32(16,offset,true);
+ return new Blob([...data,...central,end],{type:'application/zip'});
+}
+async function prepareExhibit(selection,title,note,preview,progress=()=>{}){
+ const limit=(preview?70:350)*1024*1024, frames=[], files=[];let total=0;
+ if(!selection.length)throw Error('Pick at least one image first.');
+ for(const [i,{p}] of selection.entries()){
+  progress('Reading image '+(i+1)+' of '+selection.length+'…');
+  let img;try{img=await p.blob()}catch{throw Error('Could not read '+basename(p.name)+'. Remove it from the tray or pick it again.')}
+  total+=img.size;
+  if(total>limit)throw Error(preview?'This set is too large for one preview HTML. Download the exhibit ZIP or split the set.':'This set is too large for one ZIP. Split it into smaller exhibits.');
+  const type=mime(p.name), ext=p.name.split('.').pop().toLowerCase();
+  if(!['jpg','jpeg','png','webp','gif','avif'].includes(ext))throw Error('Unsupported image: '+basename(p.name));
+  if(preview){
+   const url=await new Promise((ok,fail)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=()=>fail(Error('Could not read '+basename(p.name)));f.readAsDataURL(img.slice(0,img.size,type))});
+   frames.push(url);
+  }else{
+   const path='images/image-'+String(i+1).padStart(3,'0')+'.'+ext;
+   frames.push(path);files.push({name:path,bytes:new Uint8Array(await img.arrayBuffer())});
+  }
+ }
+ const page=exhibitPage(title,note,frames);
+ return preview?new Blob(page,{type:'text/html;charset=utf-8'}):makeZip([{name:'index.html',bytes:utf8.encode(page.join(''))},...files]);
+}
+async function saveExhibit(preview){
+ if(!picks.size||exhibitBusy)return;
+ const selections=[...picks.values()], title=$('exhibit-title').value.trim()||'Untitled exhibit', note=$('exhibit-note').value.trim(), status=$('exhibit-status');
+ exhibitBusy=true;drawTray();
+ try{
+  const blob=await prepareExhibit(selections,title,note,preview,s=>status.textContent=s);
+  const url=URL.createObjectURL(blob), link=el('a');link.href=url;link.download=slug(title)+(preview?'-preview.html':'.zip');link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  status.textContent='Download prepared with '+selections.length+(selections.length===1?' image.':' images.')+' Nothing was published.';
+ }catch(e){status.textContent=e.message}
+ finally{exhibitBusy=false;drawTray()}
+}
+$('preview-exhibit').onclick=()=>saveExhibit(true);
+$('export-exhibit').onclick=()=>saveExhibit(false);
+$('clear-exhibit').onclick=()=>{
+ if(exhibitBusy||!picks.size)return;
+ if(!confirm('Clear the current exhibit picks? Your files and any downloads will stay unchanged.'))return;
+ picks.clear();for(const c of $('main').querySelectorAll('.keep input'))c.checked=false;
+ $('exhibit-status').textContent='Tray cleared.';drawTray();
+};
+drawTray();
+
+const galleryPickStorage='museum-gallery-picks-v1';
+function allowedGalleryURL(url){
+ if(typeof url!=='string'||!url.startsWith('/img/'))return null;
+ try{
+  const parsed=new URL(url,location.origin);
+  if(parsed.origin!==location.origin||!parsed.pathname.startsWith('/img/')||parsed.hash)return null;
+  if([...parsed.searchParams.keys()].some(p=>p!=='root'))return null;
+  return parsed.pathname+parsed.search;
+ }catch{return null}
+}
+$('load-gallery-picks').onclick=()=>{
+ let saved=[];try{saved=JSON.parse(localStorage.getItem(galleryPickStorage)||'[]')}catch{}
+ if(!Array.isArray(saved))saved=[];
+ const unique=new Map();
+ for(const item of saved){
+  if(!item||typeof item.name!=='string'||!imagePattern.test(item.name))continue;
+  const url=allowedGalleryURL(item.url);
+  if(!url)continue;
+  unique.set(url,{name:item.name,url,blob:async()=>{
+   const response=await fetch(url,{credentials:'same-origin',redirect:'error'});
+   if(!response.ok)throw Error('Gallery image unavailable');
+   return response.blob();
+  }});
+ }
+ if(!unique.size){showStatus('No saved Downloads Gallery picks in this browser. ');return}
+ const key='Gallery:downloads-gallery-picks', previous=sessions.get(key);
+ const byURL=new Map((previous?.imgs||[]).map(p=>[p.url,p]));
+ for(const [url,p] of unique)byURL.set(url,p);
+ const imgs=[...byURL.values()], s={key,name:'Downloads Gallery picks',path:'Downloads Gallery',kind:'Gallery',imgs};
+ sessions.set(key,s);
+ for(const p of unique.values())picks.set(pickKey(s,p),{s,p});
+ chosen=s;drawGallery();drawList();drawTray();showStatus('Loaded '+unique.size+' saved Gallery picks. ');
+ $('review-top').scrollIntoView({block:'start'});
+};
+$('clear-gallery-picks').onclick=()=>{
+ if(!confirm('Clear saved Gallery picks in this browser? The current exhibit tray and all original files stay unchanged.'))return;
+ try{localStorage.removeItem(galleryPickStorage);showStatus('Saved Gallery picks cleared. ')}
+ catch{showStatus('This browser did not allow clearing saved Gallery picks. ')}
+};
+const pickers=['zip','folder','imageZip'];
+for(const id of pickers)$(id).onchange=async e=>{const files=[...e.target.files];e.target.value='';for(const p of pickers)$(p).disabled=true;try{if(await process(files,id==='imageZip')){$('main').focus({preventScroll:true});$('review-top').scrollIntoView({block:'start'})}}finally{for(const p of pickers)$(p).disabled=false}};
+$('search').oninput=drawList;$('filter').onchange=drawList;
+$('export').onclick=()=>{
+ const rows=[...decisions].filter(([,v])=>v!==labels[0]).map(([key,decision])=>({key,session:sessions.get(key)?.name||key,decision}));
+ const u=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='DragonArt-full-review-decisions.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1200);
+};
+$('import').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const rows=JSON.parse(await f.text());if(!Array.isArray(rows))throw Error();let n=0;for(const r of rows)if(typeof r.key==='string'&&/^(ZIP|Folder|Image ZIP|Gallery):/.test(r.key)&&labels.includes(r.decision)){decisions.set(r.key,r.decision);n++}remember();drawList();if(chosen)drawGallery();showStatus('Imported '+n+' decisions. ')}catch{$('status').textContent='Could not import decisions. Choose a JSON file exported by this viewer.'}e.target.value=''};
+</script>
+</html>

@@ -74,7 +74,8 @@ push_if_ahead() {
     ahead=$(git rev-list --count origin/master..master 2>/dev/null || echo 0)
     [ "$ahead" -gt 0 ] || return 0
     git push origin master >> "$LOG" 2>&1 && log "[$label] Pushed $ahead earlier local commit(s) to GitHub" \
-        || log "[$label] WARNING: push of $ahead local commit(s) failed"
+        || { log "[$label] WARNING: push of $ahead local commit(s) failed"
+             attention "$label" "GitHub push failed; $ahead commit(s) remain local. See nightly_commit.log." ; }
 }
 
 # Files whose disappearance must never be committed. If one is missing from disk, restore it
@@ -128,7 +129,10 @@ commit_staged() {
         log "[$label] No origin remote; committed locally only"
         return 0
     fi
-    git push origin master >> "$LOG" 2>&1 && log "[$label] Pushed to GitHub" || log "[$label] WARNING: push failed"
+    git push origin master >> "$LOG" 2>&1 && log "[$label] Pushed to GitHub" || {
+        log "[$label] WARNING: push failed"
+        attention "$label" "GitHub push failed; commit remains local. See nightly_commit.log."
+    }
 }
 
 # --- edq repo ---
@@ -249,7 +253,10 @@ while IFS=$'\t' read -r service_id project_path; do
     [ "$(git -C "$repo_root" config --get dragonsuite.push 2>/dev/null)" = "true" ] && project_push_mode=push
     if [ -z "$(git -C "$repo_root" status --porcelain --untracked-files=all -- "$project_scope")" ]; then
         log "[$service_id] Clean"
-        if [ "$project_push_mode" = push ]; then (cd "$repo_root" && push_if_ahead "dragonsuite/$service_id" push); fi
+        if [ "$project_push_mode" = push ]; then
+            cd "$repo_root"
+            push_if_ahead "dragonsuite/$service_id" push
+        fi
         continue
     fi
     if ! git -C "$repo_root" symbolic-ref -q HEAD >/dev/null; then
@@ -300,7 +307,7 @@ if [ -n "$ATTENTION_ROWS" ]; then
     {
         echo "# Nightly commit needs attention — $(date '+%Y-%m-%d')"
         echo
-        echo "The scheduled checkpoint skipped these changes; review the details in nightly_commit.log."
+        echo "The scheduled checkpoint encountered these issues; see nightly_commit.log for details."
         echo
         echo '| Project | Reason |'
         echo '|---|---|'

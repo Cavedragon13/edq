@@ -808,6 +808,7 @@ function buildNav(svcs, cats) {
 
 function buildCard(s) {
   var running = s.running;
+  var conflict = s.status === "port_conflict";
   var recent = isNewLaunch(s);
   var hasPort = s.port && s.url;
   var hasCmd  = s.launch_command && s.launch_command !== 'null';
@@ -824,7 +825,7 @@ function buildCard(s) {
   } else {
     if (running && hasPort) btns += '<a class="btn btn-op" href="' + s.url + '" target="_blank">\u2197 Open</a>';
     if (running)            btns += '<button class="btn btn-st" onclick="stopSvc(\'' + s.id + '\')">\u25a0 Stop</button>';
-    else if (hasCmd)        btns += '<button class="btn btn-go" onclick="startSvc(\'' + s.id + '\')">\u25b6 Start</button>';
+    else if (hasCmd && !conflict) btns += '<button class="btn btn-go" onclick="startSvc(\'' + s.id + '\')">\u25b6 Start</button>';
     if (hasPort)            btns += '<button class="btn btn-ic" title="QR Code" onclick="showQr(\'' + s.id + '\',\'' + s.url + '\')">&#x25A6;</button>';
     if (s.project_path)     btns += '<button class="btn btn-ic" title="Git info" onclick="showGit(\'' + s.id + '\',\'' + s.name.replace(/'/g, '\\x27') + '\')">&#x2387;</button>';
     if (s.github_url)       btns += '<a class="btn btn-ic" href="' + s.github_url + '" target="_blank" title="GitHub">&#x2325;</a>';
@@ -835,6 +836,11 @@ function buildCard(s) {
     feats += '<span class="feat" style="color:var(--run);border-color:rgba(52,211,153,.25)" title="Live VRAM usage">' + s.live_vram_gb + 'GB VRAM</span>';
   } else if (s.vram_gb) {
     feats += '<span class="feat" style="color:var(--warn);border-color:rgba(251,191,36,.22)" title="Required VRAM (estimated)">' + s.vram_gb + 'GB VRAM</span>';
+  }
+  if (conflict) {
+    feats += '<span class="feat" style="color:var(--warn)">Port conflict</span>';
+  } else if (s.always_on && s.status === "offline") {
+    feats += '<span class="feat" style="color:var(--warn)">Not reachable</span>';
   }
   if (recent) {
     feats += '<span class="feat" style="color:var(--ac);border-color:rgba(34,211,238,.28)">Just launched</span>';

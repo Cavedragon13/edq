@@ -77,11 +77,11 @@ for line in open(sys.argv[1], errors="ignore"):
 print(result or "(no final result in transcript)")
 print(f"[transcript: {calls} tool calls in {sys.argv[1]}]")
 PYEOF
-echo "$(date '+%F %T') finished rc=$rc" >> "$LOG"
 if [[ "$rc" != 0 ]]; then
     printf '\nOvernight wrapper failed (rc=%s); inspect %s before retrying.\n' \
         "$rc" "$LOG" >> "$REPORT_DIR/$DATE.md"
 fi
 [[ -f "$REPORT_DIR/$DATE.md" ]] || printf '# Overnight %s\n\nThe agent exited (rc=%s) without writing a report — see %s\n' \
     "$DATE" "$rc" "$LOG" > "$REPORT_DIR/$DATE.md"
+echo "$(date '+%F %T') finished rc=$rc" >> "$LOG"
 exit "$rc"

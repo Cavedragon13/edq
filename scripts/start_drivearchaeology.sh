@@ -27,25 +27,40 @@ if [ ! -f /etc/sudoers.d/drivearchaeology ]; then
     exit 1
 fi
 
-vram_preflight || exit 1
-clear_port "$PORT"
-activate_venv "$VENV"
+healthy() {
+    [ "$(curl --noproxy '*' -fsS --max-time 1 "http://127.0.0.1:$PORT/health" 2>/dev/null)" = "dragonsuite:drive-archaeology" ]
+}
 
-echo "🚀 Starting $SERVICE_NAME..."
-if pgrep -f "uvicorn server:app.*--port $PORT" > /dev/null; then
+if healthy; then
     echo "✓ Already running on port $PORT"
-else
-    cd "$APP_DIR"
-    nohup /srv/containers/edq/venv_drivearchaeology/bin/uvicorn server:app --host 0.0.0.0 --port "$PORT" \
-        > /tmp/drivearchaeology.log 2>&1 &
-    register_tool $!
-    cd /srv/containers/edq
-    echo "⏳ Waiting for service..."
-    if wait_for_port "$PORT" 30; then
-        echo "✅ $SERVICE_NAME ready at http://192.168.7.226:$PORT"
-    else
-        echo "❌ Not up in time — check /tmp/drivearchaeology.log"
-        tail -15 /tmp/drivearchaeology.log
-        exit 1
-    fi
+    exit 0
 fi
+listeners=$(ss -H -ltn "sport = :$PORT")
+if [ -n "$listeners" ]; then
+    echo "❌ Port $PORT is occupied by an unverified listener; leaving it alone."
+    exit 1
+fi
+
+vram_preflight || exit 1
+activate_venv "$VENV"
+echo "🚀 Starting $SERVICE_NAME..."
+cd "$APP_DIR"
+nohup /srv/containers/edq/venv_drivearchaeology/bin/uvicorn server:app --host 0.0.0.0 --port "$PORT" > /tmp/drivearchaeology.log 2>&1 &
+pid=$!
+cd /srv/containers/edq
+echo "⏳ Waiting for service..."
+for ((i=0; i<30; i++)); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+        break
+    fi
+    if healthy; then
+        register_tool "$pid"
+        echo "✅ $SERVICE_NAME ready at http://192.168.7.226:$PORT"
+        exit 0
+    fi
+    sleep 1
+done
+kill -TERM "$pid" 2>/dev/null || true
+echo "❌ Not up in time — check /tmp/drivearchaeology.log"
+tail -15 /tmp/drivearchaeology.log
+exit 1

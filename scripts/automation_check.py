@@ -19,6 +19,7 @@ Run by hand:  python3 scripts/automation_check.py        (exit 1 if anything is 
 from __future__ import annotations
 
 import datetime as dt
+import fcntl
 import json
 import re
 import subprocess
@@ -92,7 +93,20 @@ def check_jobs() -> list[tuple[str, str]]:
     return out
 
 
-def check_overnight_agent() -> list[tuple[str, str]]:
+def _overnight_locked(directory: Path) -> bool:
+    try:
+        with (directory / ".lock").open("rb") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def check_overnight_agent(now: dt.datetime | None = None) -> list[tuple[str, str]]:
+    now = now or dt.datetime.now()
     out = []
     d = LOGS / "overnight_agent"
     logs = sorted(d.glob("20??-??-??.log"))
@@ -101,14 +115,23 @@ def check_overnight_agent() -> list[tuple[str, str]]:
     last = logs[-1]
     if _age_h(last) > DAY:
         out.append(("overnight:stale", f"**overnight agent**: last run log is {_age_h(last):.0f}h old"))
+    locked = _overnight_locked(d)
+    if locked and last.stem == now.date().isoformat() and now.time() < dt.time(4):
+        return out
+    if now.time() >= dt.time(4) and last.stem < now.date().isoformat():
+        out.append(("overnight:missed", f"**overnight agent**: no log for {now.date()} after 04:00"))
     text = last.read_text(errors="ignore")
-    m = re.findall(r"finished rc=(\d+)", text)
-    if not m:
-        out.append(("overnight:unfinished", f"**overnight agent**: `{last.name}` has no 'finished' line — run killed?"))
-    elif m[-1] != "0":
-        out.append(("overnight:rc", f"**overnight agent**: last run exited rc={m[-1]} — see `{last}`"))
+    markers = re.findall(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} (starting \(dry_run=[01]\)|finished rc=(\d+))$",
+                         text, re.MULTILINE)
+    if not markers or not markers[-1][1]:
+        reason = "still running after 04:00" if locked else "missing the latest run's completion marker"
+        out.append(("overnight:unfinished", f"**overnight agent**: {last.name} is {reason}"))
+    elif markers[-1][1] != "0":
+        out.append(("overnight:rc", f"**overnight agent**: last run exited rc={markers[-1][1]} — see {last}"))
     report = Path.home() / "knowledge-base/Dragonsuite/Overnight" / f"{last.stem}.md"
-    if report.exists() and "did not complete its morning report" in report.read_text(errors="ignore"):
+    report_text = report.read_text(errors="ignore") if report.exists() else ""
+    if not report_text.strip() or any(marker in report_text for marker in
+                                      ("did not complete its morning report", "without writing a report")):
         out.append(("overnight:noreport", f"**overnight agent**: {last.stem} run ended without its report "
                                           "(quit early — e.g. 'waiting on a background task')"))
     if not (d / f"{last.stem}.jsonl").exists() and last.stem >= "2026-11-07":

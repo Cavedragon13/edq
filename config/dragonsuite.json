@@ -56,20 +56,23 @@
     },
     {
       "id": "file-watcher",
-      "name": "Dragon File Watcher",
-      "description": "Auto-rename Downloads/ai_generated with AI",
+      "name": "Dragon File Catalog",
+      "description": "On udragon: review selected photos, save private tags and export clean named copies.",
       "category": "automation",
-      "port": null,
+      "port": 8876,
       "path": null,
       "icon": "&#128065;",
       "launch_command": "cd /srv/containers/edq && bash scripts/start_file_watcher.sh",
       "project_path": null,
       "features": [
-        "Auto-rename",
-        "Ollama VLM",
-        "Background"
+        "On-demand only",
+        "Local vision",
+        "Private searchable catalog",
+        "Clean image copies"
       ],
-      "stop_command": "pkill -f \"file_watcher.py\" || true"
+      "stop_command": "systemctl --user stop dragon-file-watcher.service",
+      "url": "http://127.0.0.1:8876/",
+      "status_host": "127.0.0.1"
     },
     {
       "id": "mcp-inspector",
@@ -1242,6 +1245,7 @@
       "description": "Image old PATA/SATA/USB drives with ddrescue, watch progress live, browse past runs",
       "category": "utility",
       "port": 8061,
+      "status_identity": "dragonsuite:drive-archaeology",
       "path": "/",
       "icon": "&#128451;",
       "launch_command": "bash scripts/start_drivearchaeology.sh",
