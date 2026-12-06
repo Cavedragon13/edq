@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Dict
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -74,6 +74,11 @@ def list_devices():
             "removable": entry.get("rm"),
         })
     return devices
+
+
+@app.get("/health", response_class=PlainTextResponse)
+def health():
+    return "dragonsuite:drive-archaeology"
 
 
 @app.get("/api/devices")
