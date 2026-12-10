@@ -562,7 +562,12 @@ class DragonArtHandler(http.server.BaseHTTPRequestHandler):
 
             images_b64 = data.get('images', [])  # [mainImage, ...referenceImages]
             prompt = data.get('prompt', '')
-            model = data.get('model') if data.get('model') in provider_models.models_for('google', 'image') else provider_models.resolve_model('google', 'image_generation', preferred='gemini-3.1-flash-image').get('model')
+            requested_model = data.get('model')
+            # An explicit selection must not silently use Banana 2 if list discovery is stale.
+            if requested_model == 'gemini-nano-banana-3' or requested_model in provider_models.models_for('google', 'image'):
+                model = requested_model
+            else:
+                model = provider_models.resolve_model('google', 'image_generation', preferred='gemini-3.1-flash-image')['model']
 
             if not images_b64 or not prompt:
                 self._send_error(400, "images and prompt are required")

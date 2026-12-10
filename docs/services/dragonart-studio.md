@@ -1,8 +1,16 @@
 # DragonArt Studio
 
+## Image models — 2026-12-10
+
+Pick **Nano Banana 3 (Google)** from the model dropdown to use `gemini-nano-banana-3` for the existing image-edit workflow, including reference images. It uses the configured Gemini API project; choosing it doesn't change the default, the saved internal IDs for older models, magazine/card presets, Veo routing, or the existing transparent sprite-sheet path. The Google key remains server-side. The app does not enable higher-resolution modes, grounding, or new provider settings automatically.
+
+**GPT Image 2.6 Flare** remains the default and **GPT Image 2.6 Sunburst** remains selectable. These are the two models listed by OpenAI; the third-party Economy label is not treated as an OpenAI model ID.
+
+Official docs: [Google Nano Banana 3](https://cloud.google.com/blog/topics/developers-practitioners/devs-guide-to-nano-banana-3) · [OpenAI image generation](https://developers.openai.com/api/docs/guides/image-generation).
+
 Updated 2026-09-13. Canonical source: `/srv/containers/edq/projects/dragonart-studio`; Python server: `scripts/dragonart_server.py`; launcher: `scripts/start_dragonart.sh`; port 8015. Uses the existing `venv_dragonsuite` (openai, google-genai, python-dotenv) and Node 20 for the React production build. No local GPU model or download is required.
 
-Image modes use stable `gemini-3.1-flash-image` (Nano Banana 2), `gemini-3-pro-image` (Nano Banana Pro), `gpt-image-2.5-sunburst`, and default `gpt-image-2.5-flare`. The existing internal `gpt-image-2` UI ID is retained for compatibility; the visible label and outgoing request identify Sunburst. Shared live model discovery recognizes stable Gemini image IDs and both GPT Image 2.5 variants. Other services retain their existing default ranking.
+Image modes use stable `gemini-3.1-flash-image` (Nano Banana 2), `gemini-3-pro-image` (Nano Banana Pro), `gpt-image-2.6-sunburst`, and default `gpt-image-2.6-flare`. The existing internal `gpt-image-2` UI ID is retained for compatibility; the visible label and outgoing request identify Sunburst. Shared live model discovery recognizes stable Gemini image IDs and the GPT Image 2.5/2.6 variants. Other services retain their existing default ranking.
 
 All provider calls, including naming, metadata and existing Veo video generation, run through the Python proxy. Keys are loaded only from `/srv/containers/edq/.env`; do not put credentials in `.env.local` or Vite define. `/api/config` returns configured booleans and model IDs, never keys. The launcher always rebuilds so service-module edits cannot leave a stale bundle. Development Vite proxies `/api` to 8015.
 

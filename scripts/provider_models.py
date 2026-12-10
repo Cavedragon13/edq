@@ -153,7 +153,7 @@ def _google_discover() -> dict[str, Any]:
             actions = set(getattr(model, 'supported_actions', None) or getattr(model, 'supported_generation_methods', None) or [])
             if 'generateContent' not in actions or not model_id.startswith('gemini-'):
                 continue
-            if 'image' in model_id:
+            if 'image' in model_id or model_id.startswith('gemini-nano-banana-'):
                 image.append(model_id)
             elif all(token not in model_id for token in ('image', 'tts', 'audio', 'live', 'robotics', 'computer-use', 'embedding', 'customtools', 'omni', 'transcribe')):
                 text.append(model_id)
