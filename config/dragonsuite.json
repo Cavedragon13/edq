@@ -251,7 +251,7 @@
     {
       "id": "dragonart-studio",
       "name": "DragonArt Studio",
-      "description": "Gemini Nano Banana 2 / Pro + GPT Image 2.6 Sunburst editor",
+      "description": "Nano Banana 3, 2 and Pro + GPT Image 2.6 Flare and Sunburst editor",
       "category": "image",
       "port": 8015,
       "path": null,
@@ -260,8 +260,8 @@
       "project_path": "/srv/containers/edq/projects/dragonart-studio",
       "features": [
         "72 Edit Modes",
-        "GPT Image 2.6 Sunburst",
-        "Nano Banana 2 / Pro",
+        "GPT Image 2.6 Flare / Sunburst",
+        "Nano Banana 3 / 2 / Pro",
         "Veo Video"
       ],
       "stop_command": "bash scripts/stop_tool.sh dragonart-studio",
