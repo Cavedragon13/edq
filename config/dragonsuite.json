@@ -1568,6 +1568,26 @@
       "stop_command": null
     },
     {
+      "id": "paperless",
+      "name": "Paperless-ngx",
+      "description": "Searchable document archive: OCR, tags, Word/Office support and duplicate detection (udragon Docker)",
+      "category": "utility",
+      "port": 8089,
+      "url": "http://192.168.7.226:8089",
+      "always_on": true,
+      "path": null,
+      "icon": "&#128451;",
+      "launch_command": null,
+      "project_path": "/srv/containers/edq/docker/paperless",
+      "features": [
+        "OCR + full-text search",
+        "Tags / correspondents / types",
+        "Duplicate detection",
+        "Word, PDF, image, email"
+      ],
+      "stop_command": null
+    },
+    {
       "id": "house-planner",
       "name": "House Planner",
       "description": "Floor plans, furniture rearranging and auto art-hanging for the house; imports iPhone LiDAR (RoomPlan) scans",

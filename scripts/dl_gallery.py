@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import hashlib
+import time
+import os
 import json
 import mimetypes
 import subprocess
@@ -24,10 +26,14 @@ THUMB_SIZE = (320, 320)
 PORT = 8060
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tiff", ".tif", ".avif"}
 VIDEO_EXTS = {".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v"}
-MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS
+MODEL_EXTS = {".glb", ".gltf", ".obj", ".ply", ".stl"}
+MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS | MODEL_EXTS
+MODEL_CACHE = Path("/tmp/dl_models")
+STATIC_DIR = Path(__file__).with_name("static")
 FAVORITES_KEY = "__favorites__"
 
 THUMB_CACHE.mkdir(exist_ok=True)
+MODEL_CACHE.mkdir(exist_ok=True)
 
 _fav_lock = threading.Lock()
 
@@ -104,6 +110,56 @@ def safe_path(name: str, root: Path) -> Path | None:
         return None
 
 
+OPS_LOG = Path.home() / ".cache" / "dl_gallery_ops.jsonl"
+
+
+def log_op(op: str, root_key: str, pairs: list) -> None:
+    """Append-only trail of renames/moves so any batch can be reversed by hand."""
+    try:
+        OPS_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with OPS_LOG.open("a") as f:
+            f.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "op": op, "root": root_key, "pairs": pairs}) + "\n")
+    except OSError:
+        pass
+
+
+def clean_name(n: str) -> str | None:
+    n = (n or "").strip()
+    if not n or len(n) > 150 or n.startswith(".") or any(c in n for c in "/\\\x00"):
+        return None
+    return n
+
+
+def remap_favorites(root_key: str, pairs: list) -> None:
+    key = normalize_root_key(root_key)
+    with _fav_lock:
+        favs = load_favorites()
+        changed = False
+        for old, new in pairs:
+            if (key, old) in favs:
+                favs.discard((key, old))
+                favs.add((key, new))
+                changed = True
+        if changed:
+            save_favorites(favs)
+
+
+def all_folders(root: Path, limit: int = 400) -> list[str]:
+    """Relative paths of every sub-folder (depth <= 3) for the Move dialog."""
+    out = []
+    base = root.resolve()
+    for dp, dns, _ in os.walk(base):
+        depth = len(Path(dp).relative_to(base).parts)
+        dns[:] = sorted(d for d in dns if not d.startswith(".") and "XXX_DO_NOT_ENTER" not in d)
+        if depth >= 3:
+            dns[:] = []
+        for d in dns:
+            out.append((Path(dp).relative_to(base) / d).as_posix())
+            if len(out) >= limit:
+                return sorted(out, key=str.casefold)
+    return sorted(out, key=str.casefold)
+
+
 def folder_url(root_key: str, subdir: str = '') -> str:
     return '/?' + urlencode({'root': normalize_root_key(root_key), 'dir': subdir})
 
@@ -135,6 +191,40 @@ def make_thumb(src: Path) -> Path:
         img.thumbnail(THUMB_SIZE, Image.LANCZOS)
         img.save(tp, "JPEG", quality=82)
     return tp
+
+
+def make_model_thumb(src: Path) -> Path:
+    """Generic 3D tile (one per extension): dark square, outlined cube, extension label."""
+    ext = src.suffix.lower().lstrip(".")
+    tp = THUMB_CACHE / f"model_{ext}.jpg"
+    if not tp.exists():
+        from PIL import ImageDraw
+        im = Image.new("RGB", THUMB_SIZE, (24, 26, 32))
+        d = ImageDraw.Draw(im)
+        c = (150, 160, 185)
+        top = [(160, 80), (230, 118), (160, 156), (90, 118)]
+        d.polygon(top, outline=c)
+        d.line([(90, 118), (90, 196), (160, 234), (160, 156)], fill=c, width=2)
+        d.line([(230, 118), (230, 196), (160, 234)], fill=c, width=2)
+        d.text((14, 14), "3D", fill=(200, 205, 220))
+        d.text((14, THUMB_SIZE[1] - 24), ext.upper(), fill=(120, 128, 150))
+        im.save(tp, "JPEG", quality=85)
+    return tp
+
+
+def model_as_glb(src: Path) -> Path:
+    """glb/gltf are served as-is; obj/ply/stl are converted once to a cached glb."""
+    if src.suffix.lower() in (".glb", ".gltf"):
+        return src
+    st = src.stat()
+    key = hashlib.md5(f"{src}{st.st_mtime}{st.st_size}".encode()).hexdigest()
+    out = MODEL_CACHE / f"{key}.glb"
+    if not out.exists():
+        import trimesh
+        tmp = MODEL_CACHE / f"{key}.part.glb"
+        trimesh.load(str(src)).export(str(tmp))
+        tmp.rename(out)
+    return out
 
 
 def make_video_thumb(src: Path) -> Path | None:
@@ -177,7 +267,7 @@ def file_meta(src: Path) -> dict:
     """Path, size, dimensions and any embedded text (PNG chunks, EXIF description/comment)."""
     st = src.stat()
     out = {"path": str(src), "bytes": st.st_size, "mtime": st.st_mtime, "width": 0, "height": 0, "text": []}
-    if src.suffix.lower() in VIDEO_EXTS:
+    if src.suffix.lower() in VIDEO_EXTS | MODEL_EXTS:
         return out
     try:
         with Image.open(src) as im:
@@ -215,9 +305,9 @@ def list_media(root_key: str, root: Path, favs: set[tuple[str, str]], subdir: st
             if not src or not src.is_file() or src.suffix.lower() not in MEDIA_EXTS:
                 continue
             items.append({
-                "name": name, "video": src.suffix.lower() in VIDEO_EXTS,
+                "name": name, "video": src.suffix.lower() in VIDEO_EXTS, "model": src.suffix.lower() in MODEL_EXTS,
                 "root": rk, "fav": True, "mtime": src.stat().st_mtime, "size": src.stat().st_size,
-                "dims": (1, 1) if src.suffix.lower() in VIDEO_EXTS else image_dims(src),
+                "dims": (1, 1) if src.suffix.lower() in VIDEO_EXTS | MODEL_EXTS else image_dims(src),
             })
         items.sort(key=lambda m: m["mtime"], reverse=True)
         return items
@@ -231,9 +321,9 @@ def list_media(root_key: str, root: Path, favs: set[tuple[str, str]], subdir: st
     files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
     return [
         {
-            "name": (Path(subdir) / f.name).as_posix(), "video": f.suffix.lower() in VIDEO_EXTS,
+            "name": (Path(subdir) / f.name).as_posix(), "video": f.suffix.lower() in VIDEO_EXTS, "model": f.suffix.lower() in MODEL_EXTS,
             "root": root_key, "fav": (root_key, (Path(subdir) / f.name).as_posix()) in favs,
-            "dims": (1, 1) if f.suffix.lower() in VIDEO_EXTS else image_dims(f),
+            "dims": (1, 1) if f.suffix.lower() in VIDEO_EXTS | MODEL_EXTS else image_dims(f),
             "mtime": f.stat().st_mtime, "size": f.stat().st_size,
         }
         for f in files
@@ -254,9 +344,12 @@ def gallery_html(root_key: str, root: Path, subdir: str = '') -> bytes:
     favs = load_favorites()
     media = list_media(root_key, root, favs, subdir)
     media_json = json.dumps(media).replace('<', '\\u003c')
+    folders_json = json.dumps([] if is_favorites else all_folders(root)).replace('<', '\\u003c')
+    cur_dir_json = json.dumps(subdir).replace('<', '\\u003c')
     folders = [] if is_favorites else list_folders(root, subdir)
-    n_img = sum(1 for m in media if not m["video"])
+    n_img = sum(1 for m in media if not m["video"] and not m["model"])
     n_vid = sum(1 for m in media if m["video"])
+    n_mod = sum(1 for m in media if m["model"])
 
     parts = []
     if folders:
@@ -265,6 +358,8 @@ def gallery_html(root_key: str, root: Path, subdir: str = '') -> bytes:
         parts.append(f"{n_img} image{'s' if n_img != 1 else ''}")
     if n_vid:
         parts.append(f"{n_vid} video{'s' if n_vid != 1 else ''}")
+    if n_mod:
+        parts.append(f"{n_mod} 3D model{'s' if n_mod != 1 else ''}")
     count_text = ", ".join(parts) if parts else f"No media in {where}"
 
     cards = []
@@ -279,7 +374,17 @@ def gallery_html(root_key: str, root: Path, subdir: str = '') -> bytes:
             f'aria-label="Favorite {esc}" aria-pressed="{str(m["fav"]).lower()}" '
             f'onclick="event.stopPropagation();toggleFav({i})">&#9733;</button>'
         )
-        if m["video"]:
+        if m["model"]:
+            cards.append(
+                f'<div class="card video-card model-card" data-idx="{i}" tabindex="0" aria-label="Open {esc}" onclick="cardClick({i})">'
+                f'{star_html}'
+                f'<div class="thumb-wrap">'
+                f'<img src="{src_url}" loading="lazy" alt="{esc}" style="aspect-ratio:1">'
+                f'</div>'
+                f'<div class="label" title="{esc}">{esc}</div>'
+                f'</div>'
+            )
+        elif m["video"]:
             cards.append(
                 f'<div class="card video-card" data-idx="{i}" tabindex="0" aria-label="Open {esc}" onclick="cardClick({i})">'
                 f'{star_html}'
@@ -431,6 +536,16 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
 
   #lb-body {{ display: flex; flex-direction: column; align-items: center;
               max-width: calc(100vw - 120px); max-height: 100vh; overflow: hidden; }}
+  #dlg {{ position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; }}
+  #dlg.hidden {{ display: none; }}
+  #dlg-box {{ background: #1b1d22; border: 1px solid #353840; border-radius: 8px; padding: 18px 20px; width: min(440px, 92vw); color: #ddd; }}
+  #dlg-box h3 {{ margin: 0 0 12px; font-size: 1rem; font-weight: 600; }}
+  #dlg-box input, #dlg-box select {{ width: 100%; box-sizing: border-box; margin: 4px 0 10px; padding: 7px 8px; background: #111; color: #eee; border: 1px solid #3a3d45; border-radius: 5px; font: inherit; }}
+  #dlg-box label {{ font-size: .8rem; color: #9aa; }}
+  #dlg-msg {{ min-height: 1.2em; font-size: .8rem; color: #9ad0ff; margin-bottom: 8px; word-break: break-word; }}
+  #dlg-msg.err {{ color: #f87171; }}
+  #dlg-btns {{ display: flex; justify-content: flex-end; gap: 8px; }}
+  #lb-model {{ display: none; width: min(92vw, 1500px); height: calc(100vh - 110px); background: #14161b; border-radius: 6px; --poster-color: transparent; }}
   #lb-img {{ max-width: 100%; max-height: calc(100vh - 80px); object-fit: contain; display: block; }}
   #lb-vid {{ max-width: 100%; max-height: calc(100vh - 80px); display: none; background: #000; outline: none; }}
 
@@ -503,6 +618,7 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
   #cmp-close {{ position: fixed; top: 10px; right: 14px; z-index: 130; background: rgba(255,255,255,.12); border: none; color: #ddd;
                width: 34px; height: 34px; border-radius: 50%; font-size: 1.1rem; cursor: pointer; }}
 </style>
+<script type="module" src="/static/model-viewer-4.4.0.min.js"></script>
 </head>
 <body>
 
@@ -527,7 +643,7 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
     <option value="new">Newest</option><option value="old">Oldest</option><option value="name">Name</option><option value="size">Largest</option>
   </select>
   <select id="kind" class="btn" aria-label="Media type" onchange="applyView()">
-    <option value="all">All</option><option value="img">Images</option><option value="vid">Videos</option>
+    <option value="all">All</option><option value="img">Images</option><option value="vid">Videos</option><option value="3d">3D</option>
   </select>
   <span class="viewswitch" role="group" aria-label="Thumbnail layout">
     <button class="btn" data-view="fill" title="Fill: crop to uniform tiles" onclick="setView('fill')">Fill</button>
@@ -542,8 +658,11 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
   <button class="btn" onclick="selectAllShown()">All shown</button>
   <button class="btn" id="sel-fav" onclick="bulkFav()">&#9733; Favorite</button>
   <button class="btn" id="sel-cmp" onclick="openCompare()" title="Select 2 to 4 to compare">Compare</button>
+  <button class="btn" id="sel-ren" onclick="renameSel()">Rename</button>
+  <button class="btn" id="sel-mov" onclick="moveSel()">Move</button>
   <button class="btn" id="sel-del" onclick="bulkDelete()">Delete</button>
 </div>
+<div id="dlg" class="hidden"><div id="dlg-box"><h3 id="dlg-title"></h3><div id="dlg-body"></div><div id="dlg-msg"></div><div id="dlg-btns"><button class="btn" onclick="dlgClose()">Cancel</button><button class="btn" id="dlg-ok">OK</button></div></div></div>
 <div id="cmp" class="hidden"><button id="cmp-close" aria-label="Close compare" onclick="closeCompare()">&#10005;</button><div id="cmp-grid"></div></div>
 <div class="grid" id="grid">
 {cards_html}
@@ -555,6 +674,7 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
   <div id="lb-body">
     <img id="lb-img" src="" alt="">
     <video id="lb-vid" controls preload="metadata"></video>
+    <model-viewer id="lb-model" camera-controls auto-rotate auto-rotate-delay="1500" shadow-intensity="1" exposure="1.1" interaction-prompt="none"></model-viewer>
     <div id="lb-bar">
       <span id="lb-name"></span>
       <span id="lb-counter"></span>
@@ -563,6 +683,7 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
       <button id="lb-fav" class="lb-btn" onclick="toggleFav(cur)">&#9733; Favorite</button>
       <button id="lb-ss-btn" class="lb-btn btn-ss" onclick="toggleSlideshow()">&#9654; Slideshow</button>
       <button id="lb-ss-pause" class="lb-btn hidden" onclick="toggleSsPause()">&#9646;&#9646; Pause</button>
+      <button id="lb-ren" class="lb-btn" onclick="renameOne()">&#9998; Rename</button>
       <button id="lb-del" class="lb-btn" onclick="deleteMedia()">&#128465; Delete</button>
     </div>
   </div>
@@ -639,7 +760,7 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
     idxs.forEach(function(i) {{
       const m = mediaItems[i];
       m.shown = (!q || baseName(m.name).toLowerCase().indexOf(q) !== -1) &&
-                (kind === 'all' || (kind === 'vid') === m.video);
+                (kind === 'all' || kind === (m.model ? '3d' : (m.video ? 'vid' : 'img')));
       cards[i].classList.toggle('hidden', !m.shown);
       grid.appendChild(cards[i]);
       if (m.shown) order.push(i);
@@ -651,12 +772,14 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
   function updateMeta() {{
     const live = mediaItems.filter(function(m) {{ return !m.deleted; }});
     const shown = live.filter(function(m) {{ return m.shown; }});
-    const ni = shown.filter(function(m) {{ return !m.video; }}).length;
-    const nv = shown.length - ni;
+    const ni = shown.filter(function(m) {{ return !m.video && !m.model; }}).length;
+    const nm = shown.filter(function(m) {{ return m.model; }}).length;
+    const nv = shown.length - ni - nm;
     const parts = [];
     if (folderCount) parts.push(folderCount + ' folder' + (folderCount !== 1 ? 's' : ''));
     if (ni) parts.push(ni + ' image' + (ni !== 1 ? 's' : ''));
     if (nv) parts.push(nv + ' video' + (nv !== 1 ? 's' : ''));
+    if (nm) parts.push(nm + ' 3D model' + (nm !== 1 ? 's' : ''));
     let t = parts.join(', ') || (live.length ? 'No matches' : 'No media');
     if (shown.length !== live.length) t += ' (of ' + live.length + ')';
     $('hdr-meta').textContent = t;
@@ -671,6 +794,7 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
   const SS_VID_MAX_MS = 60000;
 
   const lb        = $('lb');
+  const lbModel   = $('lb-model');
   const lbImg     = $('lb-img');
   const lbVid     = $('lb-vid');
   const lbName    = $('lb-name');
@@ -725,6 +849,7 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
     stopSlideshow();
     lbVid.pause();
     lbVid.src = '';
+    lbModel.removeAttribute('src');
     lb.classList.add('hidden');
     document.body.style.overflow = '';
   }}
@@ -734,7 +859,16 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
     lbVid.removeEventListener('ended', onVidEnded);
     clearSsTimer();
 
-    if (item.video) {{
+    if (item.model) {{
+      lbImg.style.display = 'none';
+      lbImg.src = '';
+      lbVid.pause();
+      lbVid.style.display = 'none';
+      lbModel.style.display = 'block';
+      lbModel.setAttribute('src', rq('/model/' + encodeURIComponent(item.name), item));
+    }} else if (item.video) {{
+      lbModel.style.display = 'none';
+      lbModel.removeAttribute('src');
       lbImg.style.display = 'none';
       lbImg.src = '';
       lbVid.pause();
@@ -744,6 +878,8 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
       lbVid.load();
       lbVid.play().catch(function() {{}});
     }} else {{
+      lbModel.style.display = 'none';
+      lbModel.removeAttribute('src');
       lbVid.pause();
       lbVid.src = '';
       lbVid.style.display = 'none';
@@ -964,12 +1100,86 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
     $('sel-btn').textContent = selecting ? 'Done' : 'Select';
     updateSelbar();
   }}
+  const ALL_FOLDERS = {folders_json};
+  const CUR_DIR = {cur_dir_json};
+  function dlgOpen(title, bodyHtml, okLabel, onOk) {{
+    $('dlg-title').textContent = title;
+    $('dlg-body').innerHTML = bodyHtml;
+    $('dlg-msg').textContent = '';
+    $('dlg-msg').className = '';
+    $('dlg-ok').textContent = okLabel;
+    $('dlg-ok').onclick = async function() {{
+      $('dlg-ok').disabled = true;
+      try {{ await onOk(); }} finally {{ $('dlg-ok').disabled = false; }}
+    }};
+    $('dlg').classList.remove('hidden');
+    $('dlg-body').onkeydown = function(e) {{ if (e.key === 'Enter') $('dlg-ok').click(); }};
+    const f = $('dlg-body').querySelector('input,select');
+    if (f) {{ f.focus(); if (f.select) f.select(); }}
+  }}
+  function dlgClose() {{ $('dlg').classList.add('hidden'); }}
+  function dlgErr(t) {{ $('dlg-msg').textContent = t; $('dlg-msg').className = 'err'; }}
+  async function postJson(path, root, obj) {{
+    const r = await fetch(path + '?root=' + encodeURIComponent(root), {{
+      method: 'POST', headers: {{'Content-Type': 'application/json'}}, body: JSON.stringify(obj)
+    }});
+    let j = {{}};
+    try {{ j = await r.json(); }} catch (e) {{}}
+    if (!r.ok) throw new Error(j.error || ('Request failed (' + r.status + ')'));
+    return j;
+  }}
+  function stem(n) {{ const b = baseName(n); const k = b.lastIndexOf('.'); return k > 0 ? b.slice(0, k) : b; }}
+  function sameRoot(list) {{
+    const roots = new Set(list.map(function(i) {{ return mediaItems[i].root; }}));
+    return roots.size === 1 ? roots.values().next().value : null;
+  }}
+  function renameIdx(list) {{
+    if (!list.length) return;
+    const root = sameRoot(list);
+    if (!root) {{ alert('Select files from one folder to rename them'); return; }}
+    if (list.length === 1) {{
+      const m = mediaItems[list[0]];
+      dlgOpen('Rename file', '<label>New name (extension is kept)</label><input id="dlg-in" value="' + stem(m.name).replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '">', 'Rename', async function() {{
+        try {{ await postJson('/rename', root, {{name: m.name, new: $('dlg-in').value}}); location.reload(); }}
+        catch (e) {{ dlgErr(e.message); }}
+      }});
+      return;
+    }}
+    const names = order.filter(function(i) {{ return list.indexOf(i) !== -1; }}).map(function(i) {{ return mediaItems[i].name; }});
+    dlgOpen('Rename ' + names.length + ' files', '<label>Base name — files become “Base 001”, “Base 002”… in the current sort order</label><input id="dlg-in" value="">', 'Rename', async function() {{
+      const base = $('dlg-in').value.trim();
+      if (!base) {{ dlgErr('Enter a base name'); return; }}
+      try {{ await postJson('/rename-seq', root, {{base: base, names: names}}); location.reload(); }}
+      catch (e) {{ dlgErr(e.message); }}
+    }});
+  }}
+  function renameSel() {{ renameIdx(selList()); }}
+  function renameOne() {{ renameIdx([cur]); }}
+  function moveSel() {{
+    const list = selList();
+    if (!list.length) return;
+    const root = sameRoot(list);
+    if (!root) {{ alert('Select files from one folder to move them'); return; }}
+    let opts = '<option value="">(top level)</option>';
+    ALL_FOLDERS.forEach(function(f) {{ opts += '<option value="' + f.replace(/"/g, '&quot;') + '"' + (f === CUR_DIR ? ' selected' : '') + '>' + f.replace(/</g, '&lt;') + '</option>'; }});
+    dlgOpen('Move ' + list.length + ' file' + (list.length !== 1 ? 's' : ''),
+      '<label>Destination folder</label><select id="dlg-dest">' + opts + '</select><label>…or create a new folder inside it</label><input id="dlg-new" placeholder="optional">',
+      'Move', async function() {{
+        try {{
+          const r = await postJson('/move', root, {{names: list.map(function(i) {{ return mediaItems[i].name; }}), dest: $('dlg-dest').value, new_folder: $('dlg-new').value.trim()}});
+          if (r.failed && r.failed.length) {{ alert(r.moved + ' moved; ' + r.failed.length + ' skipped (name already exists there)'); }}
+          location.reload();
+        }} catch (e) {{ dlgErr(e.message); }}
+      }});
+  }}
   function updateSelbar() {{
     const n = selList().length;
     $('selbar').classList.toggle('hidden', !selecting);
     $('sel-count').textContent = n + ' selected';
     $('sel-fav').disabled = n === 0;
     $('sel-del').disabled = n === 0;
+    $('sel-ren').disabled = n === 0;
+    $('sel-mov').disabled = n === 0;
     $('sel-cmp').disabled = n < 2 || n > 4;
   }}
   async function bulkFav() {{
@@ -995,7 +1205,7 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
       const m = mediaItems[i];
       const fig = document.createElement('figure');
       const el = document.createElement(m.video ? 'video' : 'img');
-      el.src = rq('/img/' + encodeURIComponent(m.name), m);
+      el.src = rq((m.model ? '/thumb/' : '/img/') + encodeURIComponent(m.name), m);
       const cap = document.createElement('figcaption');
       cap.textContent = baseName(m.name);
       if (m.video) {{ el.controls = true; el.muted = true; }}
@@ -1047,6 +1257,21 @@ try {{ var _t = localStorage.getItem('dl-tile'); if (_t) document.documentElemen
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
+
+    def read_json(self) -> dict:
+        try:
+            n = min(int(self.headers.get("Content-Length", "0")), 2_000_000)
+            return json.loads(self.rfile.read(n) or b"{}")
+        except Exception:
+            return {}
+
+    def send_json(self, obj, status: int = 200):
+        data = json.dumps(obj).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def send_bytes(self, data: bytes, mime: str):
         self.send_response(200)
@@ -1119,6 +1344,13 @@ class Handler(BaseHTTPRequestHandler):
             except (FileNotFoundError, PermissionError):
                 self.send_error(404)
             return
+        if path.startswith("/static/"):
+            f = STATIC_DIR / Path(path[8:]).name
+            if f.is_file():
+                self.send_bytes(f.read_bytes(), "text/javascript; charset=utf-8" if f.suffix == ".js" else "application/octet-stream")
+            else:
+                self.send_error(404)
+            return
         rr = self.root_for_request()
         if rr is None:
             self.send_error(404); return
@@ -1151,7 +1383,9 @@ class Handler(BaseHTTPRequestHandler):
             if not src or not src.is_file() or src.suffix.lower() not in MEDIA_EXTS:
                 self.send_error(404); return
             try:
-                if src.suffix.lower() in VIDEO_EXTS:
+                if src.suffix.lower() in MODEL_EXTS:
+                    tp = make_model_thumb(src)
+                elif src.suffix.lower() in VIDEO_EXTS:
                     tp = make_video_thumb(src)
                     if tp is None:
                         self.send_error(404); return
@@ -1167,6 +1401,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(404); return
             try:
                 self.serve_file(src)
+            except Exception:
+                self.send_error(500)
+
+        elif path.startswith("/model/"):
+            src = safe_path(path[7:], root)
+            if not src or not src.is_file() or src.suffix.lower() not in MODEL_EXTS:
+                self.send_error(404); return
+            try:
+                self.serve_file(model_as_glb(src))
             except Exception:
                 self.send_error(500)
 
@@ -1207,6 +1450,87 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Length", "0")
             self.end_headers()
+
+        elif path == "/rename":
+            body = self.read_json()
+            src = safe_path(body.get("name", ""), root)
+            new = clean_name(body.get("new", ""))
+            if not src or not src.is_file() or src.suffix.lower() not in MEDIA_EXTS or not new:
+                self.send_json({"error": "Invalid name"}, 400); return
+            if new.lower().endswith(src.suffix.lower()):
+                new = new[: -len(src.suffix)]
+            dst = src.with_name(new + src.suffix)
+            if dst == src:
+                self.send_json({"name": body["name"]}); return
+            if dst.exists():
+                self.send_json({"error": "A file with that name already exists"}, 409); return
+            src.rename(dst)
+            rel_old = body["name"]
+            rel_new = (Path(rel_old).parent / dst.name).as_posix()
+            remap_favorites(root_key, [(rel_old, rel_new)])
+            log_op("rename", root_key, [[rel_old, rel_new]])
+            self.send_json({"name": rel_new})
+
+        elif path == "/rename-seq":
+            body = self.read_json()
+            base = clean_name(body.get("base", ""))
+            names = body.get("names", [])
+            if not base or not names or len(names) > 5000:
+                self.send_json({"error": "Need a base name and at least one file"}, 400); return
+            srcs = [safe_path(n, root) for n in names]
+            if any((p is None or not p.is_file() or p.suffix.lower() not in MEDIA_EXTS) for p in srcs):
+                self.send_json({"error": "Invalid file in list"}, 400); return
+            if len({p.parent for p in srcs}) != 1:
+                self.send_json({"error": "Files must all be in the same folder"}, 400); return
+            width = max(3, len(str(len(srcs))))
+            targets = [p.with_name(f"{base} {i:0{width}d}{p.suffix.lower()}") for i, p in enumerate(srcs, 1)]
+            mine = set(srcs)
+            clash = [t.name for t in targets if t.exists() and t not in mine]
+            if clash:
+                self.send_json({"error": "Would overwrite existing file: " + clash[0]}, 409); return
+            tmp = []
+            stamp = str(int(time.time()))
+            for i, p in enumerate(srcs):
+                t = p.with_name(f".__rn_{stamp}_{i}{p.suffix}")
+                p.rename(t)
+                tmp.append(t)
+            for t, dst in zip(tmp, targets):
+                t.rename(dst)
+            pairs = [[n, (Path(n).parent / d.name).as_posix()] for n, d in zip(names, targets)]
+            remap_favorites(root_key, pairs)
+            log_op("rename-seq", root_key, pairs)
+            self.send_json({"renamed": len(pairs)})
+
+        elif path == "/move":
+            body = self.read_json()
+            names = body.get("names", [])
+            dest = (body.get("dest") or "").strip().strip("/")
+            newf = body.get("new_folder")
+            if newf:
+                newf = clean_name(newf)
+                if not newf:
+                    self.send_json({"error": "Invalid folder name"}, 400); return
+                dest = (Path(dest) / newf).as_posix() if dest else newf
+            dst_dir = safe_path(dest, root) if dest else root.resolve()
+            if dst_dir is None or not names:
+                self.send_json({"error": "Invalid destination"}, 400); return
+            if not dst_dir.exists() and newf:
+                dst_dir.mkdir(parents=False)
+            if not dst_dir.is_dir():
+                self.send_json({"error": "Destination is not a folder"}, 400); return
+            pairs, failed = [], []
+            for n in names:
+                src = safe_path(n, root)
+                if not src or not src.is_file() or src.suffix.lower() not in MEDIA_EXTS:
+                    failed.append(n); continue
+                dst = dst_dir / src.name
+                if dst.exists():
+                    failed.append(n); continue
+                src.rename(dst)
+                pairs.append([n, (Path(dest) / src.name).as_posix() if dest else src.name])
+            remap_favorites(root_key, pairs)
+            log_op("move", root_key, pairs)
+            self.send_json({"moved": len(pairs), "failed": failed})
 
         elif path.startswith("/favorite/"):
             name = path[10:]
